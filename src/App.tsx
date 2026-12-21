@@ -291,6 +291,7 @@ export const App: React.FC = () => {
     (silent = false) => {
       clearChargeTimer();
       clearAedTimers();
+      audioEngine.stopVoicePrompt();
       if (!silent) audioEngine.playDisarmDump();
       else {
         audioEngine.stopChargingTone();
@@ -308,6 +309,42 @@ export const App: React.FC = () => {
             : d.aedPhase,
         statusMessageEn: silent ? d.statusMessageEn : 'DISARMED — ENERGY DUMPED INTERNALLY',
         statusMessageZh: silent ? d.statusMessageZh : '已内部泄放解除充电',
+      }));
+    },
+    [clearAedTimers, clearChargeTimer]
+  );
+
+  const exitAedToManual = useCallback(
+    (msgEn = 'MANUAL MODE — READY', msgZh = '已退出 AED，返回手动监护模式') => {
+      clearAedTimers();
+      clearChargeTimer();
+      const wasCharged =
+        deviceRef.current.defibState === 'charging' || deviceRef.current.defibState === 'charged';
+      audioEngine.stopVoicePrompt();
+      audioEngine.stopMetronome();
+      if (wasCharged) {
+        audioEngine.playDisarmDump();
+      } else {
+        audioEngine.stopChargingTone();
+        audioEngine.stopReadyTone();
+      }
+      setMenuEditing(false);
+      setMenuCursor(0);
+      setSubMenuCursor(0);
+      setDevice((d) => ({
+        ...d,
+        mode: 'manual',
+        aedPhase: 'idle',
+        aedTimerSec: 0,
+        defibState: 'idle',
+        chargeProgress: 0,
+        chargedRemainingSec: 0,
+        syncHoldActive: false,
+        metronomeActive: false,
+        overlay: 'none',
+        speedDialIndex: -1,
+        statusMessageEn: msgEn,
+        statusMessageZh: msgZh,
       }));
     },
     [clearAedTimers, clearChargeTimer]
@@ -1013,9 +1050,15 @@ export const App: React.FC = () => {
     const d = deviceRef.current;
     const p = patientRef.current;
     if (!d.powered || d.booting) return;
+    // Prevent duplicate ANALYZE taps from restarting & overlapping voices while analysis is already running
+    if (d.mode === 'aed' && (d.aedPhase === 'analyzing' || d.aedPhase === 'shock_advised_charging')) {
+      keyClick();
+      return;
+    }
     keyClick();
     clearAedTimers();
     disarmDefib(true);
+    audioEngine.stopVoicePrompt();
     audioEngine.stopMetronome();
     setMenuEditing(false);
 
@@ -1364,6 +1407,12 @@ export const App: React.FC = () => {
       return;
     }
 
+    // Priority 1b: Pressing speed dial during AED analysis/countdown cancels AED cleanly!
+    if (d.mode === 'aed' && (d.aedPhase === 'analyzing' || d.aedPhase === 'shock_advised_charging')) {
+      exitAedToManual('ANALYSIS CANCELLED — MANUAL MODE', '已取消 AED 分析，返回手动模式');
+      return;
+    }
+
     // Priority 2: Inside an active LIFEPAK 15 Menu
     const spec = buildActiveMenuSpec(d, p, uiLangRef.current);
     if (spec && spec.rows.length > 0) {
@@ -1581,6 +1630,7 @@ export const App: React.FC = () => {
     applyMenuOptionValue,
     closeMenus,
     disarmDefib,
+    exitAedToManual,
     faceplateLang,
     flashEventToast,
     openMenu,
@@ -1774,21 +1824,9 @@ export const App: React.FC = () => {
         closeMenus();
         return;
       }
-      if (
-        device.mode === 'aed' &&
-        device.defibState === 'idle' &&
-        device.aedPhase !== 'analyzing' &&
-        device.aedPhase !== 'shock_advised_charging'
-      ) {
-        clearAedTimers();
-        setDevice((d) => ({
-          ...d,
-          mode: 'manual',
-          aedPhase: 'idle',
-          speedDialIndex: -1,
-          statusMessageEn: 'MANUAL MODE — READY',
-          statusMessageZh: '已返回手动监护主屏',
-        }));
+      // Pressing HOME SCREEN during ANY AED phase (including 5s analysis & 2:00 CPR!) cleanly cancels AED and returns to Manual Home!
+      if (device.mode === 'aed') {
+        exitAedToManual();
         return;
       }
       closeMenus();
@@ -1800,7 +1838,11 @@ export const App: React.FC = () => {
     onEnergyStep: (delta) => {
       if (!device.powered || device.booting) return;
       keyClick();
-      clearAedTimers();
+      if (device.mode === 'aed') {
+        clearAedTimers();
+        audioEngine.stopVoicePrompt();
+        audioEngine.stopMetronome();
+      }
       if (device.defibState === 'charging' || device.defibState === 'charged') {
         disarmDefib(false);
       }
@@ -1809,6 +1851,7 @@ export const App: React.FC = () => {
         ...d,
         mode: 'manual',
         aedPhase: 'idle',
+        metronomeActive: d.mode === 'aed' ? false : d.metronomeActive,
         energyJoules: nextJ,
         statusMessageEn: `${nextJ} J SELECTED`,
         statusMessageZh: `已选能量 ${nextJ} J`,
@@ -1817,9 +1860,18 @@ export const App: React.FC = () => {
     onCharge: () => {
       if (!device.powered || device.booting) return;
       keyClick();
-      clearAedTimers();
+      if (device.mode === 'aed') {
+        clearAedTimers();
+        audioEngine.stopVoicePrompt();
+        audioEngine.stopMetronome();
+      }
       if (device.defibState === 'charging' || device.defibState === 'charged') return;
-      setDevice((d) => ({ ...d, mode: 'manual', aedPhase: 'idle' }));
+      setDevice((d) => ({
+        ...d,
+        mode: 'manual',
+        aedPhase: 'idle',
+        metronomeActive: d.mode === 'aed' ? false : d.metronomeActive,
+      }));
       beginCharge(device.energyJoules, false);
     },
     onShockDown: () => {

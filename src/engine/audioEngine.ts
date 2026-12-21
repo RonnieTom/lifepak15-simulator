@@ -72,9 +72,11 @@ class LifepakAudioEngine {
   private muted = false;
   private voicePack: 'us_synth' | 'cr2_real' = 'us_synth';
 
-  // Looping sources
+  // Looping sources & exclusive voice prompt channel
   private chargeSource: AudioBufferSourceNode | null = null;
   private readySource: AudioBufferSourceNode | null = null;
+  private voiceSource: AudioBufferSourceNode | null = null;
+  private voicePlaySeq = 0;
   private alarmLoopSource: AudioBufferSourceNode | null = null;
   private alarmLoopGain: GainNode | null = null;
   private alarmP3Timer: number | null = null;
@@ -141,8 +143,8 @@ class LifepakAudioEngine {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(m ? 0 : this.masterVolume, this.ctx.currentTime, 0.02);
     }
-    if (m && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    if (m) {
+      this.stopVoicePrompt();
     }
   }
 
@@ -763,7 +765,45 @@ class LifepakAudioEngine {
     }
   }
 
-  /** AED Voice Prompt Playback (authentic LIFEPAK 15 MP3s + seamless supplemental prompts) */
+  /** Stop any currently playing AED voice prompt (prevents double/overlapping speech) */
+  public stopVoicePrompt() {
+    this.voicePlaySeq += 1;
+    if (this.voiceSource) {
+      try {
+        this.voiceSource.stop();
+      } catch {
+        // ignore
+      }
+      this.voiceSource = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  private async playExclusiveVoiceSample(id: SoundId, gain = 0.95): Promise<void> {
+    this.stopVoicePrompt();
+    const seq = this.voicePlaySeq;
+    const ctx = this.unlock();
+    if (!ctx || !this.masterGain || this.muted) return;
+    const buf = this.buffers.get(id) ?? (await this.loadBuffer(id));
+    if (!buf || seq !== this.voicePlaySeq || this.muted) return;
+    const pts = this.getLoopPoints(id, buf, false);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g);
+    g.connect(this.masterGain);
+    src.onended = () => {
+      if (this.voiceSource === src) this.voiceSource = null;
+    };
+    this.voiceSource = src;
+    src.start(0, pts.trimStart);
+    this.emitActivity(id);
+  }
+
+  /** AED Voice Prompt Playback (single exclusive channel — NEVER overlaps two voices!) */
   public playAedPrompt(
     prompt:
       | 'analyzing_now'
@@ -794,7 +834,7 @@ class LifepakAudioEngine {
     };
     const direct = directMap[prompt];
     if (direct) {
-      void this.playSample(direct, 0.95);
+      void this.playExclusiveVoiceSample(direct, 0.95);
       return;
     }
 
@@ -808,10 +848,11 @@ class LifepakAudioEngine {
     };
 
     if (this.voicePack === 'cr2_real' && cr2Map[prompt]) {
-      void this.playSample(cr2Map[prompt]!, 0.92);
+      void this.playExclusiveVoiceSample(cr2Map[prompt]!, 0.92);
       return;
     }
 
+    this.stopVoicePrompt();
     const speechText: Record<string, string> = {
       connect_electrodes: 'Connect electrodes.',
       motion_detected: 'Motion detected. Stop motion.',
@@ -989,13 +1030,11 @@ class LifepakAudioEngine {
   public stopAll() {
     this.stopChargingTone();
     this.stopReadyTone();
+    this.stopVoicePrompt();
     this.stopAllAlarms();
     this.stopMetronome();
     this.stopNibpPump();
     this.stopPrinterFeed();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
   }
 }
 

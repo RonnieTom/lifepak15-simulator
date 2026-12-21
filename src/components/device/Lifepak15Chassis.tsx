@@ -649,7 +649,7 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
           <button type="button" className="fp-key is-pill" style={rectStyle(659, 438, 67, 24)} onClick={hw.onEvent} title="EVENT">
             {zhTag('EVENT')}
           </button>
-          <button type="button" className="fp-key is-round" style={rectStyle(660, 472, 32, 34)} onClick={hw.onHome} title="HOME SCREEN">
+          <button type="button" className="fp-key is-round" style={rectStyle(654, 468, 44, 54)} onClick={hw.onHome} title="HOME SCREEN">
             {zhTag('HOME SCREEN')}
           </button>
           <button

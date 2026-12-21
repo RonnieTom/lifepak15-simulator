@@ -700,7 +700,7 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
                     <div className="lp-aed-cpr-lbl">{zh ? '开始心肺复苏 (Start CPR)' : 'Start CPR'}</div>
                     <div className="lp-aed-cpr-clock">{formatElapsed(device.aedCprRemainingSec).slice(3)}</div>
                     <div className="lp-prog-foot">
-                      {zh ? '按 CPR 调整/停止 · 按 HOME 切回手动' : 'Press CPR for options · HOME for Manual'}
+                      {zh ? '按主页键 (HOME) 退出 AED · 按 CPR 调比例' : 'Press HOME to exit AED · CPR for options'}
                     </div>
                   </div>
                 ) : (
@@ -726,8 +726,8 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
                     )}
                     <div className="lp-prog-foot">
                       {zh
-                        ? `已电击：${device.shockCount} 次 · 按 HOME 或能量键切回手动`
-                        : `Shocks: ${device.shockCount} · Press HOME or ENERGY for Manual`}
+                        ? `已电击：${device.shockCount} 次 · 按主页键 (HOME) 或能量键退出 AED`
+                        : `Shocks: ${device.shockCount} · Press HOME or ENERGY to exit AED`}
                     </div>
                   </>
                 )}
