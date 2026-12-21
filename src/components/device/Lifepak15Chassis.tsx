@@ -122,7 +122,7 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
       const rect = el.getBoundingClientRect();
       const availW = Math.max(260, rect.width - 10);
       const availH = Math.max(260, rect.height - 10);
-      const h = Math.min(availH, availW / ASPECT, IMG_H);
+      const h = Math.min(availH, availW / ASPECT, 1400);
       const w = h * ASPECT;
       setBaseSize({ w, h });
     };
