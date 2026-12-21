@@ -166,25 +166,6 @@
 .fp-speed-dial.is-pressed { transform: scale(0.985); }
 .fp-speed-dial.is-disabled { cursor: default; }
 
-.fp-dial-rotor {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  transition: transform 0.08s ease-out;
-  pointer-events: none;
-}
-
-.fp-dial-pip {
-  position: absolute;
-  top: 13%;
-  left: 50%;
-  width: 5px;
-  height: 5px;
-  margin-left: -2.5px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.45);
-}
-
 /* === 5. SPEAKER, REAL EXTRUDING 100mm THERMAL PAPER STRIP & THERAPY PORT === */
 .fp-speaker-ring {
   position: absolute;

@@ -101,7 +101,6 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
   hw,
 }) => {
   const [powerHolding, setPowerHolding] = useState(false);
-  const [dialAngle, setDialAngle] = useState(0);
   const [dialPressed, setDialPressed] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
   const [baseSize, setBaseSize] = useState({ w: 720, h: Math.round(720 / ASPECT) });
@@ -164,7 +163,6 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
       if (now - lastWheelRef.current < 42) return;
       lastWheelRef.current = now;
       const dir: 1 | -1 = e.deltaY > 0 ? 1 : -1;
-      setDialAngle((a) => a + dir * 24);
       hw.onDialRotate(dir);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -253,7 +251,6 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
       const dir: 1 | -1 = dragRef.current.accum > 0 ? 1 : -1;
       dragRef.current.accum = 0;
       dragRef.current.moved = true;
-      setDialAngle((prev) => prev + dir * 24);
       hw.onDialRotate(dir);
     }
   };
@@ -648,7 +645,7 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
             tabIndex={0}
             aria-label="SPEED DIAL"
             className={`fp-speed-dial ${dialPressed ? 'is-pressed' : ''} ${!device.powered ? 'is-disabled' : ''}`}
-            style={rectStyle(700, 513, 132, 132)}
+            style={rectStyle(699, 501, 131, 131)}
             onPointerDown={onDialPointerDown}
             onPointerMove={onDialPointerMove}
             onPointerUp={onDialPointerUp}
@@ -657,11 +654,7 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
                 ? 'SPEED DIAL：滚轮或拖拽旋转选择，点击中心按压确认'
                 : 'SPEED DIAL: Scroll or drag to rotate, click center to press'
             }
-          >
-            <div className="fp-dial-rotor" style={{ transform: `rotate(${dialAngle}deg)` }}>
-              <span className="fp-dial-pip" />
-            </div>
-          </div>
+          />
 
           {/* === 9. LOWER-RIGHT THERAPY PORT === */}
           <button
