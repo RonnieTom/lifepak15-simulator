@@ -1,0 +1,777 @@
+/* =====================================================================
+   AUTHENTIC LIFEPAK 15 MENU-STYLED RIGHT CONSOLE, SCENARIOS & QA BENCH
+   Matches real LIFEPAK 15 popup menus:
+   - #2e3338 dark charcoal header bar + #f5cb36 gold titles
+   - #c8ccd0 silver-gray panel body + 1.5px unified bordered tables
+   - #ffffff pure white selected tab/row + #1599f0 sky-blue active choice
+   - #f57c00 LIFEPAK orange sliders/progress + #ef3b2d alarm red alerts
+   ===================================================================== */
+
+.side-panel {
+  background: #c8ccd0;
+  border: 2px solid #1e2228;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: #111111;
+  font-family: 'Roboto Condensed', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* TOP MODE BAR RIGHT ABOVE CONSOLE CONTENT (练习 | 临床测试 | 硬件测试) */
+.lp-console-modebar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #c8ccd0;
+  border-bottom: 1.5px solid #1e2228;
+  flex: 0 0 auto;
+}
+
+.lp-console-modebar button {
+  padding: 7px 4px;
+  border: none;
+  border-right: 1.5px solid #484f58;
+  border-radius: 0;
+  background: #b8bdc3;
+  color: #111111;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.lp-console-modebar button:last-child {
+  border-right: none;
+}
+
+.lp-console-modebar button:hover {
+  background: #dde1e5;
+}
+
+.lp-console-modebar button.is-on {
+  background: #ffffff;
+  color: #000000;
+}
+
+.lp-cm-arrow {
+  font-size: 9px;
+  color: #1599f0;
+}
+
+.sp-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sp-header {
+  padding: 0;
+  background: #2e3338;
+  border-bottom: 1.5px solid #1e2228;
+  flex: 0 0 auto;
+}
+
+.sp-header h3 {
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f5cb36;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+/* UNIFIED BORDERED SUB-TAB TABLE (生理波形 | 导联/有创压 | CPR/给药 | 故障注入) */
+.sp-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  border-top: 1.5px solid #1e2228;
+  background: #c8ccd0;
+}
+
+.sp-tabs button {
+  padding: 6px 3px;
+  border: none;
+  border-right: 1.5px solid #484f58;
+  border-radius: 0;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sp-tabs button:last-child {
+  border-right: none;
+}
+
+.sp-tabs button:hover {
+  background: #dde1e5;
+}
+
+.sp-tabs button.is-on {
+  background: #ffffff;
+  color: #000000;
+}
+
+.sp-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #c8ccd0;
+}
+
+/* Custom crisp scrollbar inside silver-gray LIFEPAK panel */
+.sp-body::-webkit-scrollbar,
+.sc-list::-webkit-scrollbar {
+  width: 7px;
+}
+
+.sp-body::-webkit-scrollbar-track,
+.sc-list::-webkit-scrollbar-track {
+  background: #b5bac0;
+}
+
+.sp-body::-webkit-scrollbar-thumb,
+.sc-list::-webkit-scrollbar-thumb {
+  background: #484f58;
+}
+
+/* LIFEPAK 15 MENU SECTION BLOCK */
+.sp-section {
+  background: #d8dce0;
+  border: 1.5px solid #2c3138;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.sp-sec-lbl {
+  display: block;
+  padding: 5px 8px;
+  background: #2e3338;
+  color: #f5cb36;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border-bottom: 1.5px solid #1e2228;
+  margin: 0;
+}
+
+.sp-section > :not(.sp-sec-lbl) {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.sp-section > :last-child:not(.sp-sec-lbl) {
+  padding-bottom: 8px;
+}
+
+.sp-section > .sp-sec-lbl + * {
+  padding-top: 7px;
+}
+
+/* UNIFIED 2-COLUMN PRESET TABLE (ZERO GAPS, SHARP INTERNAL GRIDLINES!) */
+.sp-preset-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  padding: 0 !important;
+}
+
+.sp-preset-grid button {
+  padding: 7px 8px;
+  border: none;
+  border-right: 1.5px solid #484f58;
+  border-bottom: 1.5px solid #484f58;
+  border-radius: 0;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sp-preset-grid button:nth-child(2n) {
+  border-right: none;
+}
+
+.sp-preset-grid button:nth-last-child(-n + 2) {
+  border-bottom: none;
+}
+
+.sp-preset-grid button:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+.sp-preset-grid button.is-red {
+  color: #b91c1c;
+}
+
+.sp-preset-grid button.is-red:hover {
+  background: #ef3b2d;
+  color: #ffffff;
+}
+
+.sp-preset-grid button.is-amber {
+  color: #92400e;
+}
+
+.sp-preset-grid button.is-amber:hover {
+  background: #f59e0b;
+  color: #000000;
+}
+
+.sp-select {
+  width: calc(100% - 16px);
+  margin: 7px 8px 4px;
+  padding: 6px 8px !important;
+  border-radius: 0;
+  border: 1.5px solid #2c3138;
+  background: #ffffff;
+  color: #000000;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sp-rhythm-desc {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #1f242b;
+}
+
+.sp-rhythm-desc p {
+  margin: 4px 0 0;
+  line-height: 1.4;
+  color: #2f3640;
+}
+
+.sp-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 0;
+  border: 1px solid #1e2228;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.sp-pill.green { background: #16a34a; color: #ffffff; }
+.sp-pill.red { background: #ef3b2d; color: #ffffff; }
+.sp-pill.amber { background: #f59e0b; color: #000000; }
+.sp-pill.gray { background: #484f58; color: #ffffff; }
+
+.sp-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1f242b;
+}
+
+.sp-chip {
+  padding: 3px 7px;
+  border-radius: 0;
+  border: 1.5px solid #484f58;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sp-chip:hover {
+  background: #ffffff;
+}
+
+.sp-chip.is-on {
+  background: #1599f0;
+  border-color: #121518;
+  color: #ffffff;
+}
+
+.sp-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px !important;
+}
+
+.sp-slider-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sp-slider input[type='range'] {
+  width: 100%;
+  accent-color: #f57c00;
+  margin: 2px 0 0;
+  cursor: pointer;
+}
+
+.sp-sl-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: #2b3138;
+}
+
+.sp-sl-head b {
+  color: #000000;
+  font-family: 'Roboto Condensed', Consolas, monospace;
+}
+
+/* UNIFIED BORDERED TOGGLE ROWS */
+.sp-toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 !important;
+}
+
+.sp-big-toggle {
+  padding: 8px 9px;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1.5px solid #484f58;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.sp-big-toggle:last-child {
+  border-bottom: none;
+}
+
+.sp-big-toggle:hover {
+  background: #ffffff;
+}
+
+.sp-big-toggle.is-on {
+  background: #1599f0;
+  color: #ffffff;
+}
+
+.sp-big-toggle.is-warn {
+  background: #ef3b2d;
+  color: #ffffff;
+}
+
+/* SCENARIOS — LIFEPAK MENU LIST TABLE */
+.sc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: 205px;
+  overflow-y: auto;
+  padding: 0 !important;
+}
+
+.sc-card-btn {
+  padding: 6px 9px;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1.5px solid #484f58;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sc-card-btn:last-child {
+  border-bottom: none;
+}
+
+.sc-card-btn:hover {
+  background: #ffffff;
+}
+
+.sc-card-btn.is-active {
+  background: #1599f0;
+  color: #ffffff;
+}
+
+.sc-card-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  margin-bottom: 2px;
+}
+
+.sc-code {
+  font-weight: 700;
+  color: #1f242b;
+  font-family: Consolas, monospace;
+}
+
+.sc-card-btn.is-active .sc-code {
+  color: #ffffff;
+}
+
+.sc-diff {
+  padding: 0 5px;
+  border-radius: 0;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  font-weight: 700;
+}
+
+.sc-diff.is-basic { background: #16a34a; color: #ffffff; }
+.sc-diff.is-intermediate { background: #f59e0b; color: #000000; }
+.sc-diff.is-advanced { background: #ef3b2d; color: #ffffff; }
+
+.sc-card-title { font-size: 11.5px; font-weight: 700; }
+
+.sc-active-box {
+  padding: 8px !important;
+}
+
+.sc-active-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sc-active-head h4 { margin: 2px 0 0; font-size: 13px; color: #000000; }
+
+.sc-brief {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #1f242b;
+  margin: 6px 0;
+}
+
+.sc-score-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #000000;
+  margin-bottom: 4px;
+}
+
+.sc-pass-badge {
+  padding: 1px 6px;
+  border-radius: 0;
+  background: #16a34a;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+/* LIFEPAK 15 BLACK TRACK + ORANGE PROGRESS FILL (进度条.png!) */
+.sc-prog-bar {
+  height: 10px;
+  background: #000000;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.sc-prog-bar div { height: 100%; background: #f57c00; transition: width 0.25s ease; }
+.sc-prog-bar div.is-done { background: #16a34a; }
+
+.sc-obj-list {
+  list-style: none;
+  padding: 0 !important;
+  margin: 6px 0 0;
+  border: 1.5px solid #484f58;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.sc-obj-list li {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 7px;
+  border-bottom: 1px solid #596068;
+  background: #c8ccd0;
+  color: #111111;
+}
+
+.sc-obj-list li:last-child {
+  border-bottom: none;
+}
+
+.sc-obj-list li.is-done {
+  background: #ffffff;
+  color: #14532d;
+}
+
+.sc-check { font-weight: 700; }
+
+.sc-safety-box {
+  margin-top: 8px;
+  padding: 7px;
+  border-radius: 0;
+  background: #ef3b2d;
+  border: 1.5px solid #1e2228;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sc-safety-title { font-weight: 700; margin-bottom: 3px; }
+.sc-hint-wrap { margin-top: 8px; }
+
+.sc-hint-text {
+  margin: 5px 0 0;
+  padding: 6px 8px;
+  border-radius: 0;
+  background: #ffffff;
+  border: 1.5px solid #2c3138;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #111111;
+}
+
+/* QA AUDIO & HARDWARE BENCH */
+.qa-live-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #d8dce0;
+  background: #1d2126;
+  padding: 4px 8px;
+  border-top: 1px solid #484f58;
+  text-align: center;
+}
+
+.qa-live-pill b {
+  color: #72e03b;
+  font-family: Consolas, monospace;
+}
+
+.qa-btn-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  padding: 0 !important;
+}
+
+.qa-btn-grid .ui-btn {
+  border: none;
+  border-bottom: 1.5px solid #484f58;
+  justify-content: flex-start;
+  padding: 7px 9px;
+}
+
+.qa-btn-grid .ui-btn:last-child {
+  border-bottom: none;
+}
+
+.qa-sweep-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #000000;
+  padding: 7px 8px !important;
+}
+
+.qa-sweep-row input { flex: 1; accent-color: #f57c00; }
+
+.qa-sound-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 !important;
+}
+
+.qa-snd-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid #596068;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.qa-snd-btn:last-child {
+  border-bottom: none;
+}
+
+.qa-snd-btn:hover {
+  background: #1599f0;
+  color: #ffffff;
+}
+
+.qa-snd-btn small {
+  font-family: Consolas, monospace;
+  font-size: 9.5px;
+  color: #3b424c;
+}
+
+.qa-snd-btn:hover small {
+  color: #ffffff;
+}
+
+/* DISCLAIMER MODAL (COHESIVE LIFEPAK 15 STYLE) */
+.lp-disclaimer-card {
+  width: 650px;
+  max-width: 94vw;
+  background: #c8ccd0;
+  border: 2px solid #1e2228;
+  border-radius: 0;
+  overflow: hidden;
+  color: #111111;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+}
+
+.lp-disc-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 16px;
+  background: #2e3338;
+  border-bottom: 2px solid #1e2228;
+  color: #ffffff;
+}
+
+.lp-disc-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 0;
+  background: #c81e1e;
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  flex: 0 0 34px;
+}
+
+.lp-disc-top h2 { margin: 0 0 3px; font-size: 15.5px; color: #f5cb36; }
+.lp-disc-top p { margin: 0; font-size: 11.5px; color: #d8dce0; }
+
+.lp-disc-lang {
+  margin-left: auto;
+  display: flex;
+  gap: 0;
+  border: 1.5px solid #121518;
+}
+
+.lp-disc-lang button {
+  padding: 3px 9px;
+  border-radius: 0;
+  border: none;
+  border-right: 1px solid #484f58;
+  background: #c8ccd0;
+  color: #111111;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lp-disc-lang button:last-child {
+  border-right: none;
+}
+
+.lp-disc-lang button.is-on {
+  background: #ffffff;
+  color: #000000;
+}
+
+.lp-disc-body {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lp-disc-sec {
+  padding: 8px 10px;
+  border-radius: 0;
+  background: #ffffff;
+  border: 1.5px solid #484f58;
+}
+
+.lp-disc-sec.is-warn {
+  background: #fee2e2;
+  border-color: #b91c1c;
+}
+
+.lp-disc-sec h4 { margin: 0 0 4px; font-size: 12.5px; color: #000000; }
+.lp-disc-sec p { margin: 0; font-size: 11.5px; line-height: 1.5; color: #1f242b; }
+
+.lp-disc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #b8bdc3;
+  border-top: 1.5px solid #484f58;
+}
+
+.lp-disc-ref { font-size: 10px; font-weight: 700; color: #2f3640; }
+
+@media print {
+  .studio-bar,
+  .app-workspace,
+  .lp-pm-header,
+  .lp-pm-sidebar {
+    display: none !important;
+  }
+  .lp-modal-backdrop,
+  .lp-printer-modal,
+  .lp-pm-body,
+  .lp-pm-preview {
+    position: static !important;
+    background: #fff !important;
+    height: auto !important;
+    width: 100% !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    display: block !important;
+  }
+}

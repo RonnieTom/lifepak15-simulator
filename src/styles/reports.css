@@ -1,0 +1,461 @@
+/* =====================================================================
+   100mm THERMAL STRIP RECORDER, 12-LEAD GLASGOW REPORT & CODE SUMMARY
+   ===================================================================== */
+
+.lp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(4, 8, 14, 0.82);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.lp-printer-modal {
+  width: 1120px;
+  max-width: 96vw;
+  height: 88vh;
+  background: #131922;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.78);
+}
+
+.lp-pm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #0e131a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.lp-pm-header h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.lp-pm-header small {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.lp-pm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lp-pm-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 0;
+}
+
+.lp-pm-sidebar {
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #10151e;
+}
+
+.lp-pm-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #161d27;
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lp-pm-item.is-active {
+  border-color: #38bdf8;
+  background: #1a2838;
+}
+
+.lp-pm-item b {
+  font-size: 11.5px;
+}
+
+.lp-pm-item small {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.lp-pm-badge {
+  align-self: flex-start;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  background: #334155;
+  color: #fff;
+}
+
+.lp-pm-badge.is-12lead { background: #dc2626; }
+.lp-pm-badge.is-code_summary { background: #2563eb; }
+.lp-pm-badge.is-user_test { background: #16a34a; }
+
+.lp-pm-preview {
+  overflow: auto;
+  padding: 18px;
+  background: #1a212b;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.lp-pm-empty,
+.lp-pm-empty-main {
+  color: #94a3b8;
+  font-size: 12.5px;
+  line-height: 1.6;
+  padding: 16px;
+}
+
+/* AUTHENTIC THERMAL PAPER */
+.lp-paper {
+  width: 100%;
+  max-width: 840px;
+  background: #faf6f0;
+  color: #141414;
+  padding: 16px 18px;
+  border-radius: 3px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  font-family: 'Consolas', 'Courier New', monospace;
+}
+
+.lp-ecgr-top {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr 1.45fr;
+  gap: 12px;
+  font-size: 11px;
+  line-height: 1.45;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1.5px solid #444;
+}
+
+.lp-ecgr-algo {
+  font-size: 9.5px;
+  color: #555;
+  font-weight: 700;
+}
+
+.lp-ecgr-cat {
+  font-weight: 900;
+  font-size: 12px;
+}
+
+.lp-ecgr-cat.is-crit { color: #b91c1c; }
+
+.lp-ecgr-alert {
+  margin: 3px 0;
+  padding: 2px 6px;
+  background: #fee2e2;
+  border: 1px solid #dc2626;
+  color: #b91c1c;
+  font-weight: 900;
+  font-size: 11.5px;
+}
+
+.lp-ecgr-stmt {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.lp-ecgr-middle {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+/* PINK / RED MILLIMETER ECG GRID */
+.lp-ecgr-grid {
+  flex: 1;
+  border: 1px solid #d98c8c;
+  background:
+    repeating-linear-gradient(to right, rgba(210, 70, 70, 0.36) 0 1px, transparent 1px 25px),
+    repeating-linear-gradient(to bottom, rgba(210, 70, 70, 0.36) 0 1px, transparent 1px 25px),
+    repeating-linear-gradient(to right, rgba(220, 100, 100, 0.16) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(to bottom, rgba(220, 100, 100, 0.16) 0 1px, transparent 1px 5px),
+    #fff3f3;
+}
+
+.lp-ecgr-row {
+  display: flex;
+  height: 68px;
+  border-bottom: 1px solid rgba(210, 70, 70, 0.3);
+}
+
+.lp-ecgr-row.is-tall {
+  height: 110px;
+}
+
+.lp-ecgr-row.is-strip-ch {
+  height: 118px;
+}
+
+.lp-ecgr-row.is-strip-ch2 {
+  height: 86px;
+}
+
+/* AUTHENTIC 100mm LIFEPAK 15 CONTINUOUS HORIZONTAL THERMAL STRIP */
+.lp-strip-roll-scroll {
+  width: 100%;
+  overflow-x: auto;
+  padding: 12px 4px 18px;
+}
+
+.lp-paper.is-continuous-strip {
+  width: 1680px;
+  max-width: none;
+  padding: 0;
+  display: flex;
+  align-items: stretch;
+  background: #fffafa;
+  border-radius: 0;
+}
+
+.lp-strip-body {
+  flex: 1;
+  padding: 0;
+  background: #fffafa;
+}
+
+.lp-lp15-strip-topmargin {
+  background: #fffafa;
+  padding: 10px 16px 3px;
+  border-bottom: 1.5px solid #d86565;
+  color: #111111;
+}
+
+.lp-strip-head-line1,
+.lp-strip-head-line2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  line-height: 1.45;
+}
+
+.lp-strip-head-line1 {
+  font-size: 12.5px;
+}
+
+.lp-strip-head-line2 {
+  font-size: 11px;
+  color: #2b2b2b;
+}
+
+.lp-strip-3s-ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 30px 0;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #111111;
+  line-height: 1;
+}
+
+.lp-cal-svg.is-wide {
+  width: 22px;
+  flex: 0 0 22px;
+}
+
+.lp-lp15-strip-botmargin {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fffafa;
+  border-top: 1.5px solid #d86565;
+  padding: 7px 16px;
+  font-size: 11px;
+  color: #222222;
+}
+
+.lp-strip-tear-edge {
+  width: 8px;
+  flex: 0 0 8px;
+  background:
+    linear-gradient(135deg, #1a212b 50%, transparent 50%) 0 0 / 8px 10px repeat-y,
+    linear-gradient(45deg, #1a212b 50%, transparent 50%) 0 0 / 8px 10px repeat-y;
+  opacity: 0.55;
+}
+
+.lp-strip-tear-edge.is-right {
+  transform: scaleX(-1);
+}
+
+.lp-ecgr-row:last-child {
+  border-bottom: none;
+}
+
+.lp-cal-svg {
+  width: 18px;
+  flex: 0 0 18px;
+  height: 100%;
+}
+
+.lp-ecgr-cell {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.lp-ecgr-lbl {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #111;
+}
+
+.lp-ecgr-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.lp-ecgr-svg path {
+  fill: none;
+  stroke: #0e0e0e;
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.lp-ecgr-stj {
+  width: 96px;
+  flex: 0 0 96px;
+  border-left: 1px solid #888;
+  padding-left: 8px;
+  font-size: 10.5px;
+}
+
+.lp-ecgr-stjh {
+  font-weight: 900;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #aaa;
+}
+
+.lp-stj-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 1px 0;
+}
+
+.lp-stj-row.is-high {
+  color: #b91c1c;
+  font-weight: 900;
+}
+
+.lp-ecgr-foot {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid #999;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #444;
+}
+
+.lp-strip-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid #666;
+}
+
+/* CODE SUMMARY & USER TEST */
+.lp-cs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #111;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.lp-cs-head h2 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+
+.lp-cs-meta {
+  font-size: 11px;
+  text-align: right;
+}
+
+.lp-cs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.lp-cs-table th,
+.lp-cs-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #d4d4d4;
+  text-align: left;
+  vertical-align: top;
+}
+
+.lp-cs-table th {
+  background: #ebe5dc;
+  font-weight: 900;
+}
+
+.lp-cs-table tr.is-shock {
+  background: #fee2e2;
+}
+
+.lp-cs-det {
+  font-size: 10px;
+  color: #555;
+}
+
+.lp-ut-badge {
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-weight: 900;
+  font-size: 14px;
+}
+
+.lp-ut-badge.pass { background: #dcfce7; color: #166534; border: 1.5px solid #16a34a; }
+.lp-ut-badge.fail { background: #fee2e2; color: #991b1b; border: 1.5px solid #dc2626; }
+
+.lp-ut-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lp-ut-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1.2fr 60px;
+  padding: 6px 8px;
+  background: #f1ede6;
+  border-radius: 4px;
+  font-size: 11.5px;
+  align-items: center;
+}
+
+.lp-ut-row b.pass { color: #15803d; text-align: right; }
+.lp-ut-row b.fail { color: #dc2626; text-align: right; }

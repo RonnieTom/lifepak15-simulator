@@ -1,0 +1,1497 @@
+/* =====================================================================
+   PHOTOREALISTIC LIFEPAK 15 V4 FACEPLATE & 1:1 LAYERED LCD
+   - ZERO button hover borders / ZERO hover brightening
+   - STRICTLY NON-CLICKABLE LCD (pointer-events: none)
+   - PURE LAYOUT VECTOR ZOOM (ZERO GPU scale() BLUR AT ANY MAGNIFICATION!)
+   - INDEPENDENT FLOATING LAYERS (TOP 4-SQUARE ICONS / MODAL / BOTTOM NOTICE)
+   - PURE BLACK & WHITE SunVue™ MODE WITH ZERO-FLASH SWITCHING
+   - REAL EXTRUDING 100mm PINK-GRID THERMAL PAPER STRIP
+   ===================================================================== */
+
+.lp15-stage-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lp15-pan-viewport {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: default;
+  touch-action: none;
+  position: relative;
+}
+
+.lp15-pan-viewport.is-zoomed {
+  cursor: grab;
+}
+
+.lp15-pan-viewport.is-panning {
+  cursor: grabbing;
+}
+
+/* Native pixel-sized chassis container — NO scale(), NO will-change, NO filter blur! */
+.lp15-photo-shell {
+  position: relative;
+  flex: 0 0 auto;
+  user-select: none;
+  overflow: visible;
+}
+
+.lp15-photo-base {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+/* === 1. STRICTLY NON-CLICKABLE 640x480 LCD MOUNT === */
+.fp-lcd-mount {
+  position: absolute;
+  z-index: 4;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #000000;
+  pointer-events: none;
+}
+
+/* === 2. REAL PHOTO-MAPPED LED GLOW LENSES === */
+.fp-led {
+  position: absolute;
+  z-index: 8;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.fp-led.is-on { opacity: 1; }
+
+.fp-led.green.is-on {
+  background: radial-gradient(circle, #e8fff0 18%, #22ff66 52%, rgba(34, 255, 102, 0) 100%);
+  box-shadow: 0 0 8px 2px rgba(34, 255, 102, 0.85), 0 0 15px 4px rgba(34, 255, 102, 0.45);
+}
+
+.fp-led.amber.is-on {
+  background: radial-gradient(circle, #fffbeb 18%, #ffbe0b 55%, rgba(255, 190, 11, 0) 100%);
+  box-shadow: 0 0 8px 2px rgba(255, 190, 11, 0.9), 0 0 15px 4px rgba(255, 190, 11, 0.45);
+}
+
+.fp-led.red.is-on {
+  background: radial-gradient(circle, #fff0f0 18%, #ff2a2a 55%, rgba(255, 42, 42, 0) 100%);
+  box-shadow: 0 0 10px 3px rgba(255, 42, 42, 0.95), 0 0 18px 5px rgba(255, 42, 42, 0.5);
+}
+
+.fp-led.is-blink { animation: fpLedBlink 0.55s infinite; }
+.fp-led.is-flash { animation: fpLedFlash 0.24s ease-out; }
+
+@keyframes fpLedBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.18; }
+}
+
+@keyframes fpLedFlash {
+  0% { transform: scale(2.0); opacity: 1; filter: brightness(2.2); }
+  100% { transform: scale(1); opacity: 1; filter: brightness(1); }
+}
+
+/* === 3. CLEAN INVISIBLE HARD KEY HITBOXES (ZERO HOVER BORDERS / ZERO BRIGHTENING!) === */
+.fp-key {
+  position: absolute;
+  z-index: 10;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fp-key:focus,
+.fp-key:focus-visible,
+.fp-speed-dial:focus,
+.fp-speed-dial:focus-visible,
+.fp-printer-door-hit:focus,
+.fp-printer-door-hit:focus-visible,
+.fp-therapy-hit:focus,
+.fp-therapy-hit:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.fp-key.is-pill { border-radius: 999px; }
+.fp-key.is-rect { border-radius: 4px; }
+.fp-key.is-round { border-radius: 50%; }
+.fp-key.is-half-l { border-radius: 999px 0 0 999px; }
+.fp-key.is-half-r { border-radius: 0 999px 999px 0; }
+.fp-key.is-shock-round { border-radius: 50%; }
+
+.fp-zh-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(8, 12, 18, 0.88);
+  color: #e2e8f0;
+  font-size: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  line-height: 1.25;
+}
+
+/* === 4. SPEED DIAL ROTARY ENCODER === */
+.fp-speed-dial {
+  position: absolute;
+  z-index: 10;
+  border-radius: 50%;
+  outline: none;
+  cursor: pointer;
+}
+
+.fp-speed-dial.is-pressed { transform: scale(0.985); }
+.fp-speed-dial.is-disabled { cursor: default; }
+
+.fp-dial-rotor {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transition: transform 0.08s ease-out;
+  pointer-events: none;
+}
+
+.fp-dial-pip {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+/* === 5. SPEAKER, REAL EXTRUDING 100mm THERMAL PAPER STRIP & THERAPY PORT === */
+.fp-speaker-ring {
+  position: absolute;
+  z-index: 6;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.fp-printer-door-hit {
+  position: absolute;
+  z-index: 8;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fp-strip-chute {
+  position: absolute;
+  z-index: 16;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Realistic slow 25 mm/s constant-speed thermal paper feed window! */
+.fp-strip-window {
+  position: absolute;
+  top: 22%;
+  left: 1.5%;
+  right: 1.5%;
+  pointer-events: auto;
+  cursor: pointer;
+  overflow: hidden;
+  border-top: 2px solid rgba(0, 0, 0, 0.58);
+}
+
+.fp-strip-paper {
+  position: relative;
+  width: 100%;
+  container-type: inline-size;
+  background: #fffafa;
+  color: #111111;
+  font-family: Consolas, 'Courier New', monospace;
+  border-left: 1px solid #d5c2c2;
+  border-right: 1px solid #d5c2c2;
+  padding-bottom: 5px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  animation: fpStripFeedSlow 5.2s linear forwards;
+}
+
+.fp-strip-window.is-stopped .fp-strip-paper {
+  animation-play-state: paused;
+}
+
+@keyframes fpStripFeedSlow {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0%);
+  }
+}
+
+/* Pure-white LIFEPAK 15 top thermal annotation header margin (NO pink grid!) */
+.fp-strip-top-margin {
+  background: #fffafa;
+  padding: 1.8cqw 2.4cqw 0.4cqw;
+  border-bottom: 1px solid rgba(200, 65, 65, 0.55);
+}
+
+.fp-strip-row1,
+.fp-strip-row2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 2cqw;
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.fp-strip-row1 {
+  font-size: 2.75cqw;
+  font-weight: 800;
+  color: #111111;
+}
+
+.fp-strip-row2 {
+  font-size: 2.45cqw;
+  font-weight: 700;
+  color: #2b2b2b;
+}
+
+.fp-strip-ticks {
+  display: flex;
+  justify-content: space-around;
+  font-size: 2.1cqw;
+  line-height: 0.9;
+  color: #111111;
+  margin-top: 0.4cqw;
+}
+
+/* Authentic 1mm / 5mm red-coral millimeter ECG grid */
+.fp-strip-grid {
+  background:
+    repeating-linear-gradient(to right, rgba(210, 65, 65, 0.42) 0 1px, transparent 1px 15px),
+    repeating-linear-gradient(to bottom, rgba(210, 65, 65, 0.42) 0 1px, transparent 1px 15px),
+    repeating-linear-gradient(to right, rgba(225, 105, 105, 0.17) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(to bottom, rgba(225, 105, 105, 0.17) 0 1px, transparent 1px 3px),
+    #fff4f4;
+  padding: 0.8cqw 0;
+}
+
+.fp-strip-wavebox {
+  position: relative;
+  height: 18cqw;
+  width: 100%;
+}
+
+.fp-strip-wavebox.is-ch2 {
+  height: 12.5cqw;
+  border-top: 1px solid rgba(205, 75, 75, 0.3);
+}
+
+.fp-strip-ch-lbl {
+  position: absolute;
+  top: 0.6cqw;
+  left: 6.5cqw;
+  font-size: 2.35cqw;
+  font-weight: 800;
+  color: #111111;
+}
+
+.fp-strip-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Pure-white bottom LIFEPAK 15 Physio-Control footer margin */
+.fp-strip-bot-margin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fffafa;
+  border-top: 1px solid rgba(200, 65, 65, 0.45);
+  padding: 1.1cqw 2.4cqw 1.4cqw;
+  font-size: 2.35cqw;
+  font-weight: 800;
+  color: #1f1f1f;
+  white-space: nowrap;
+}
+
+.fp-strip-tear {
+  border: 1px solid #b45353;
+  background: #ffffff;
+  color: #7f1d1d;
+  font-size: 2.6cqw;
+  font-weight: 800;
+  padding: 0.2cqw 2cqw;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.fp-strip-serrated {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+  background:
+    linear-gradient(135deg, transparent 50%, #161a20 50%) 0 0 / 7px 5px repeat-x,
+    linear-gradient(225deg, transparent 50%, #161a20 50%) 0 0 / 7px 5px repeat-x;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.fp-therapy-hit {
+  position: absolute;
+  z-index: 10;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 3px;
+}
+
+.fp-therapy-chip {
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgba(10, 14, 20, 0.84);
+  color: #e2e8f0;
+  font-family: Consolas, monospace;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* =====================================================================
+   AUTHENTIC LIFEPAK 15 / QUBE15 640x480 LAYERED LCD
+   Pure cqw/cqh/% sizing -> 100% vector crisp at every Zoom (75%-240%)!
+   ===================================================================== */
+
+.lp-real-lcd {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  color: #ffffff;
+  overflow: hidden;
+  font-family: 'Roboto Condensed', 'Helvetica Neue Condensed', 'Arial Narrow', 'Bahnschrift Condensed', sans-serif;
+  pointer-events: none;
+  container-type: size;
+}
+
+.lp-real-lcd.is-off {
+  background: #000000;
+}
+
+/* === BOOT SPLASH SCREEN (开机界面.png 1:1 WITH REAL LOGOS) === */
+.lp-real-lcd.is-booting {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5.5% 8% 4.5%;
+  background: #0b0d11;
+}
+
+.lp-boot-card {
+  flex: 1;
+  min-height: 0;
+  background: #777c85;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4% 6%;
+  margin-bottom: 4%;
+  gap: 2.5%;
+}
+
+.lp-boot-physio-img {
+  width: 21cqw;
+  height: 21cqw;
+  object-fit: contain;
+  display: block;
+  margin-bottom: 2%;
+}
+
+.lp-boot-lp15 {
+  font-size: 8.6cqw;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #f3f5f8;
+  line-height: 0.96;
+}
+
+.lp-boot-sub {
+  font-size: 2.85cqw;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #e4e8ee;
+  line-height: 1.1;
+}
+
+.lp-boot-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4%;
+}
+
+.lp-boot-copy {
+  font-size: 2.35cqw;
+  line-height: 1.28;
+  color: #d8dde6;
+  font-weight: 700;
+}
+
+.lp-boot-selftest {
+  color: #f3c63a;
+  font-size: 2.9cqw;
+  font-weight: 800;
+  margin-bottom: 0.6cqw;
+}
+
+.lp-boot-masimo-img {
+  width: 21cqw;
+  height: auto;
+  display: block;
+}
+
+/* =====================================================================
+   LAYER 1 (BASE): FULL-WIDTH TOP BAR (4.35% height — 100% WIDTH!)
+   ===================================================================== */
+.lp-topbar-full {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4.35%;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 21.4% 78.6%;
+  background: #464b52;
+  align-items: center;
+}
+
+.lp-topbar-full.is-hr-alarm .lp-tb-hr-seg {
+  background: #ffffff;
+  color: #000000;
+}
+
+.lp-topbar-full.is-hr-alarm .lp-pblk-heart {
+  color: #000000;
+}
+
+/* Seamless top half of Amber-Orange Speed Dial highlight around HR block */
+.lp-topbar-full.is-hr-dial-top .lp-tb-hr-seg {
+  position: relative;
+}
+
+.lp-topbar-full.is-hr-dial-top .lp-tb-hr-seg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-top: 0.36cqw solid #f59e0b;
+  border-left: 0.36cqw solid #f59e0b;
+  border-right: 0.36cqw solid #f59e0b;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.lp-tb-hr-seg {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1cqw;
+  color: #72e03b;
+  font-size: 2.35cqw;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.lp-pblk-heart {
+  font-size: 2.8cqw;
+  color: #72e03b;
+  display: inline-block;
+  transition: transform 0.08s ease-out;
+}
+
+.lp-pblk-heart.is-flash-beat {
+  transform: scale(1.38);
+  filter: brightness(1.3);
+}
+
+.lp-tb-right-seg {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 23.5%; /* Centers clock cleanly left of the 4-square icon overlay! */
+}
+
+.lp-rtop-badges {
+  position: absolute;
+  left: 1.2cqw;
+  display: flex;
+  align-items: center;
+  gap: 0.7cqw;
+}
+
+.lp-rtop-tag {
+  padding: 0.1cqw 0.7cqw;
+  background: #1c222a;
+  color: #f5cb36;
+  font-size: 1.9cqw;
+  font-weight: 800;
+  font-family: Consolas, monospace;
+}
+
+.lp-rtop-clock {
+  font-size: 2.55cqw;
+  font-weight: 600;
+  color: #f5cb36;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* =====================================================================
+   LAYER 1 (BASE BODY): 21.4% PARAMS | 78.6% RIGHT WAVE FIELD
+   ===================================================================== */
+.lp-main-grid {
+  position: absolute;
+  top: 4.35%;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 21.4% 78.6%;
+  background: #000000;
+}
+
+/* LEFT PARAMETER COLUMN — 5 EQUAL ROWS (20% EACH FROM LCD TOP!) */
+/* Since topbar is 4.35% of LCD height, Row 0 remaining height = 15.65%, Rows 1..4 = 20% each */
+.lp-col-left {
+  display: grid;
+  grid-template-rows: 15.65fr 20fr 20fr 20fr 20fr;
+  height: 100%;
+  min-height: 0;
+  border-right: 1px solid #2b3036;
+  background: #000000;
+}
+
+.lp-pblk {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: #000000;
+}
+
+.lp-pblk-hd {
+  flex: 0 0 21.5%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1cqw;
+  background: #464b52;
+  font-size: 2.35cqw;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.lp-pblk.is-spo2 .lp-pblk-hd { color: #76c2ff; }
+.lp-pblk.is-co2 .lp-pblk-hd { color: #f5a642; }
+.lp-pblk.is-art .lp-pblk-hd,
+.lp-pblk.is-nibp .lp-pblk-hd { color: #ffffff; }
+
+.lp-pblk-bd {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.2cqw 1cqw;
+}
+
+.lp-pblk-bd.is-spo2-bd,
+.lp-pblk-bd.is-co2-bd,
+.lp-pblk-bd.is-nibp-bd {
+  justify-content: space-between;
+}
+
+.lp-pblk-bd.is-stack-bd {
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.lp-big-num {
+  font-size: 8.1cqw;
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-pblk.is-hr .lp-big-num { color: #72e03b; }
+.lp-pblk.is-spo2 .lp-big-num { color: #76c2ff; }
+.lp-pblk.is-co2 .lp-big-num { color: #f5a642; }
+
+.lp-rr-num {
+  font-size: 4.5cqw;
+  font-weight: 700;
+  line-height: 0.95;
+  color: #f5a642;
+  align-self: flex-start;
+  margin-top: 0.8cqw;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-med-num {
+  font-size: 4.35cqw;
+  font-weight: 700;
+  line-height: 1.02;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-sub-mini {
+  font-size: 1.85cqw;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.lp-nibp-meta {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  height: 82%;
+  color: #ffffff;
+}
+
+.lp-nibp-time {
+  font-size: 1.9cqw;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-nibp-map {
+  font-size: 3.3cqw;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-nibp-vals {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+/* SpO2 Vertical Perfusion Bar (crisp thin rectangular outline matching 界面.png!) */
+.lp-spo2-vertbar {
+  width: 1.65cqw;
+  height: 66%;
+  border: 1px solid #6b7280;
+  background: transparent;
+  display: flex;
+  align-items: flex-end;
+  margin-left: 1.8cqw;
+}
+
+.lp-spo2-vertbar div {
+  width: 100%;
+  height: 0%;
+  background: #76c2ff;
+}
+
+/* ALARM VIOLATION: SOLID RED FILL + WHITE NUMBERS (进度条.png) */
+.lp-pblk.is-alarm-red .lp-pblk-hd {
+  background: #ffffff;
+  color: #000000;
+}
+
+.lp-pblk.is-alarm-red .lp-pblk-bd {
+  background: #ef3b2d;
+}
+
+.lp-pblk.is-alarm-red .lp-big-num,
+.lp-pblk.is-alarm-red .lp-med-num,
+.lp-pblk.is-alarm-red .lp-nibp-meta {
+  color: #ffffff;
+}
+
+.lp-pblk.is-alarm-red .lp-rr-num {
+  color: #000000;
+}
+
+/* RIGHT FIELD: CONTAINS 5-ROW FLOATING LIMITS STRIP + 3 ALIGNED WAVE CHANNELS
+   So orange Speed Dial box wraps BOTH alarm limits AND waveform (滚轮选择 2.png!) */
+.lp-right-field {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #000000;
+}
+
+.lp-limits-float {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 6.2%;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: 15.65fr 20fr 20fr 20fr 20fr;
+  padding: 0 0.35cqw;
+  pointer-events: none;
+}
+
+.lp-lim-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-end;
+  padding-top: 0.45cqw;
+  font-size: 1.8cqw;
+  font-weight: 600;
+  line-height: 1.12;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Align SpO2 / CO2 / ART / NIBP limits directly beside the numeric body below each gray header bar (界面.png) */
+.lp-lim-cell:not(.is-hr) {
+  padding-top: 3.35cqw;
+}
+
+.lp-lim-cell.is-hr { color: #72e03b; }
+.lp-lim-cell.is-spo2 { color: #76c2ff; }
+.lp-lim-cell.is-co2 { color: #f5a642; }
+.lp-lim-cell.is-white { color: #e6ebf2; }
+
+/* 3 SWEEPING WAVEFORM LANES SPANNING 100% OF RIGHT FIELD */
+.lp-col-waves {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: 29.2fr 35.3fr 35.5fr;
+  min-height: 0;
+  min-width: 0;
+  background: transparent;
+}
+
+.lp-wlane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.q-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lp-ch1-lead-id {
+  position: absolute;
+  top: 0.4cqw;
+  left: 6.8%;
+  z-index: 5;
+  font-size: 2cqw;
+  font-weight: 600;
+  color: #72e03b;
+}
+
+.lp-wright-lbl {
+  position: absolute;
+  top: 22%;
+  right: 1.2cqw;
+  z-index: 5;
+  font-size: 2.55cqw;
+  font-weight: 600;
+}
+
+.lp-wright-lbl.is-spo2 { color: #76c2ff; }
+.lp-wright-lbl.is-co2 { color: #f5a642; }
+
+/* CO2 HORIZONTAL TICK SCALE ON RIGHT EDGE — EXACTLY ALIGNED WITH CO2 WAVEFORM (12%..70% OF CH3!) */
+.lp-co2-scale {
+  position: absolute;
+  top: 10%;
+  bottom: 28%;
+  right: 0.4cqw;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  color: #f5a642;
+}
+
+.lp-co2-tick {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6cqw;
+  line-height: 1;
+}
+
+.lp-co2-num,
+.lp-co2-lbl {
+  font-size: 2.4cqw;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-co2-dash {
+  display: inline-block;
+  width: 1.5cqw;
+  height: 0.28cqw;
+  min-height: 1px;
+  background: currentColor;
+}
+
+.lp-real-trend-svg { width: 100%; height: 100%; }
+.lp-real-trend-empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.4cqw;
+  color: #888;
+}
+
+/* AUTHENTIC AMBER-ORANGE SPEED DIAL HIGHLIGHT BOX (滚轮选择.png & 滚轮选择 2.png!)
+   Uses ::after at z-index 12 so the full 4-sided border always paints ABOVE opaque header bars & canvases! */
+.is-dial-sel {
+  z-index: 8;
+}
+
+.is-dial-sel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 0.36cqw solid #f59e0b;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.is-dial-sel-hr {
+  z-index: 8;
+}
+
+.is-dial-sel-hr::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-left: 0.36cqw solid #f59e0b;
+  border-right: 0.36cqw solid #f59e0b;
+  border-bottom: 0.36cqw solid #f59e0b;
+  pointer-events: none;
+  z-index: 12;
+}
+
+/* =====================================================================
+   LAYER 2 (INDEPENDENT TOP-RIGHT OVERLAY): 4 EQUAL SQUARE ICONS
+   [Bluetooth] [Batt 1] [Batt 2] [⚡ Energy] — ZERO extra border on selected battery!
+   ===================================================================== */
+.lp-icon-cluster-overlay {
+  position: absolute;
+  top: 0;
+  right: 0.4%;
+  width: 23.0%;
+  height: 7.55%;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: linear-gradient(180deg, #d7dce2 0%, #b3bac4 100%);
+  border: 1px solid #2e343c;
+}
+
+.lp-ic-sq {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid #59616c;
+  overflow: hidden;
+}
+
+.lp-ic-sq:last-child {
+  border-right: none;
+}
+
+.lp-ic-sq.is-tx {
+  animation: fpLedBlink 0.5s infinite;
+}
+
+.lp-bt-svg {
+  width: 68%;
+  height: 68%;
+}
+
+.lp-batt-svg {
+  width: 60%;
+  height: 72%;
+}
+
+.lp-ic-sq.is-energy-sq {
+  gap: 0.1cqw;
+  padding: 0.2cqw;
+}
+
+.lp-bolt-mini {
+  width: 44%;
+  height: 38%;
+}
+
+.lp-ic-sq.is-energy-sq span {
+  font-size: 1.75cqw;
+  font-weight: 700;
+  color: #111111;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* =====================================================================
+   LAYER 3 (INDEPENDENT LOWER-RIGHT MODAL OVERLAY — 菜单.jpg / 进度条.png / AED)
+   ===================================================================== */
+.lp-lp15-box {
+  position: absolute;
+  left: 26.2%;
+  right: 0.8%;
+  top: 28%;
+  bottom: 9%;
+  z-index: 22;
+  background: #c8ccd0;
+  border: 1.5px solid #1e2228;
+  display: flex;
+  flex-direction: column;
+  color: #000000;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+}
+
+.lp-lp15-box-hd {
+  flex: 0 0 10.5%;
+  background: #2e3338;
+  color: #f5cb36;
+  font-size: 2.85cqw;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0.02em;
+}
+
+.lp-lp15-box-bd {
+  flex: 1;
+  min-height: 0;
+  background: #c8ccd0;
+}
+
+.lp-lp15-box-bd.is-menu {
+  --lp-mrow-h: 5.5cqw;
+  padding: 0.7cqw 0.8cqw;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lp-menu-stage {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ONE SINGLE UNIFIED 2-COLUMN BORDERED TABLE (ZERO GAPS BETWEEN ROWS — 菜单.jpg / 菜单选择展开.jpg!) */
+.lp-menu-table {
+  width: 100%;
+  border: 1.5px solid #2c3138;
+  background: #c8ccd0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-mrow {
+  position: relative;
+  height: var(--lp-mrow-h);
+  display: grid;
+  grid-template-columns: 50% 50%;
+  align-items: stretch;
+  font-size: 2.75cqw;
+  font-weight: 600;
+  color: #111111;
+  background: #c8ccd0;
+  border-bottom: 1.5px solid #484f58;
+}
+
+.lp-mrow:last-child {
+  border-bottom: none;
+}
+
+.lp-mcell-lbl,
+.lp-mcell-val {
+  display: flex;
+  align-items: center;
+  padding: 0 1.4cqw;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Crisp center vertical divider line splitting left labels & right values */
+.lp-mcell-lbl {
+  border-right: 1.5px solid #484f58;
+}
+
+.lp-mcell-val {
+  gap: 0.9cqw;
+}
+
+.lp-mrow-vtxt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lp-mrow-arrow {
+  font-size: 2.0cqw;
+  flex: 0 0 auto;
+}
+
+/* SELECTED ROW: PURE WHITE BACKGROUND ONLY (NO THICKENED BORDER!) */
+.lp-mrow.is-sel {
+  background: #ffffff;
+  color: #000000;
+}
+
+.lp-mrow.is-sel .lp-mcell-lbl {
+  border-right-color: transparent;
+}
+
+.lp-mrow.is-expanded-parent {
+  z-index: 4;
+}
+
+/* ROW-ANCHORED RIGHT-SIDE WHITE EXPANDED DROPDOWN OVERLAY */
+.lp-menu-subcol {
+  position: absolute;
+  left: 50%;
+  right: 0;
+  z-index: 6;
+  background: #ffffff;
+  border: 1.5px solid #22262c;
+  display: flex;
+  flex-direction: column;
+  padding: 0.2cqw;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
+}
+
+.lp-subopt {
+  height: var(--lp-mrow-h);
+  display: flex;
+  align-items: center;
+  gap: 0.8cqw;
+  padding: 0 1.2cqw;
+  font-size: 2.65cqw;
+  font-weight: 700;
+  color: #111111;
+  background: #ffffff;
+  line-height: 1;
+}
+
+.lp-subopt.is-active {
+  background: #1599f0;
+  color: #ffffff;
+}
+
+.lp-subopt-arrow {
+  width: 2.0cqw;
+  font-size: 2.0cqw;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.lp-subopt-txt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lp-lp15-box-ft {
+  flex: 0 0 9%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #b8bdc3;
+  border-top: 1px solid #8a9098;
+  font-size: 2.15cqw;
+  font-weight: 600;
+  color: #111111;
+}
+
+/* AUTHENTIC CHARGED / READY-TO-SHOCK VIEW (1:1 MATCH TO PHOTO!) */
+.lp-lp15-box-bd.is-armed-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2.2% 5% 3.2%;
+  gap: 2.2%;
+}
+
+.lp-armed-top {
+  text-align: center;
+  color: #000000;
+  font-size: 3.15cqw;
+  font-weight: 700;
+  line-height: 1.18;
+}
+
+.lp-armed-whitebox {
+  width: 92%;
+  flex: 1;
+  min-height: 0;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5% 4%;
+}
+
+.lp-armed-svg {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  display: block;
+}
+
+/* PROGRESS / CHARGING BAR (进度条.png) */
+.lp-lp15-box-bd.is-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10% 4% 6%;
+}
+
+.lp-prog-title {
+  font-size: 3.1cqw;
+  font-weight: 700;
+  color: #000000;
+  text-align: center;
+}
+
+.lp-prog-title.is-ready { color: #b91c1c; }
+
+.lp-prog-line {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 1.5cqw;
+}
+
+.lp-prog-track {
+  flex: 1;
+  height: 4.0cqw;
+  background: #000000;
+  overflow: hidden;
+}
+
+.lp-prog-fill {
+  height: 100%;
+  background: #f57c00;
+  transition: width 0.06s linear;
+}
+
+.lp-prog-fill.is-full { background: #dc2626; }
+
+.lp-prog-j {
+  min-width: 11cqw;
+  font-size: 3.0cqw;
+  font-weight: 700;
+  color: #000000;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-prog-foot {
+  font-size: 2.65cqw;
+  font-weight: 600;
+  color: #000000;
+  text-align: center;
+}
+
+/* AED Start CPR BIG TIMER (AED Start CPR.jpg 1:1!) */
+.lp-aed-cpr-hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+}
+
+.lp-aed-cpr-lbl {
+  font-size: 3.4cqw;
+  font-weight: 700;
+  color: #000000;
+}
+
+.lp-aed-cpr-clock {
+  font-size: 11cqw;
+  font-weight: 700;
+  line-height: 1;
+  color: #000000;
+  font-variant-numeric: tabular-nums;
+}
+
+/* =====================================================================
+   LAYER 4 (INDEPENDENT BOTTOM NOTIFICATION OVERLAY — RIGHT WAVE COLUMN ONLY!)
+   Strictly right of the 21.4% left parameter column, compact flat bar,
+   floats above Layer 1 so waveforms/parameters NEVER move or deform!
+   ===================================================================== */
+.lp-rbot-overlay {
+  position: absolute;
+  left: 21.4%;
+  right: 0;
+  bottom: 0;
+  height: 3.45%;
+  z-index: 25;
+  padding: 0 1.4cqw;
+  display: flex;
+  align-items: center;
+  background: rgba(20, 24, 30, 0.94);
+  color: #f5cb36;
+  font-size: 1.85cqw;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lp-rbot-overlay.is-p1 {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.lp-rbot-overlay.is-p2 {
+  background: #eab308;
+  color: #000000;
+}
+
+/* =====================================================================
+   SUNVUE™ PURE BLACK & WHITE DAYLIGHT MODE (白模式.jpg 1:1!)
+   Instant CSS flip + zero-flash canvas repaint!
+   ===================================================================== */
+.lp-real-lcd.is-bw,
+.lp-real-lcd.is-bw .lp-main-grid,
+.lp-real-lcd.is-bw .lp-col-left,
+.lp-real-lcd.is-bw .lp-right-field,
+.lp-real-lcd.is-bw .lp-pblk,
+.lp-real-lcd.is-bw .lp-pblk-bd {
+  background: #ffffff;
+  color: #000000;
+}
+
+.lp-real-lcd.is-bw .lp-col-left {
+  border-right: 1px solid #000000;
+}
+
+.lp-real-lcd.is-bw .lp-topbar-full {
+  background: #000000;
+}
+
+.lp-real-lcd.is-bw .lp-tb-hr-seg,
+.lp-real-lcd.is-bw .lp-pblk-heart,
+.lp-real-lcd.is-bw .lp-rtop-clock {
+  color: #ffffff !important;
+}
+
+.lp-real-lcd.is-bw .lp-rtop-tag {
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+
+.lp-real-lcd.is-bw .lp-pblk-hd {
+  background: #000000 !important;
+  color: #ffffff !important;
+}
+
+.lp-real-lcd.is-bw .lp-big-num,
+.lp-real-lcd.is-bw .lp-med-num,
+.lp-real-lcd.is-bw .lp-rr-num,
+.lp-real-lcd.is-bw .lp-sub-mini,
+.lp-real-lcd.is-bw .lp-nibp-meta,
+.lp-real-lcd.is-bw .lp-lim-cell,
+.lp-real-lcd.is-bw .lp-ch1-lead-id,
+.lp-real-lcd.is-bw .lp-wright-lbl,
+.lp-real-lcd.is-bw .lp-co2-scale {
+  color: #000000 !important;
+}
+
+.lp-real-lcd.is-bw .lp-spo2-vertbar {
+  border-color: #000000;
+}
+
+.lp-real-lcd.is-bw .lp-spo2-vertbar div {
+  background: #000000;
+}
+
+.lp-real-lcd.is-bw .lp-pblk.is-alarm-red .lp-pblk-bd {
+  background: #000000;
+}
+
+.lp-real-lcd.is-bw .lp-pblk.is-alarm-red .lp-big-num,
+.lp-real-lcd.is-bw .lp-pblk.is-alarm-red .lp-med-num,
+.lp-real-lcd.is-bw .lp-pblk.is-alarm-red .lp-rr-num,
+.lp-real-lcd.is-bw .lp-pblk.is-alarm-red .lp-nibp-meta {
+  color: #ffffff !important;
+}
+
+.lp-real-lcd.is-bw .is-dial-sel::after {
+  border-color: #f59e0b;
+}
+
+/* NOTE: Expanded menus, charging bars, and AED panels (.lp-lp15-box) intentionally
+   retain their authentic dark-header + gold-title + light-gray styling in BOTH modes! */
+
+.lp-real-lcd.is-bw .lp-rbot-overlay {
+  background: #000000;
+  color: #ffffff;
+}
+
+/* REAL LIFEPAK 15 SHOCK DELIVERY MOMENTARY BLACK SCREEN BLANKING (~230ms) */
+.q-shock-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: #000000;
+  pointer-events: none;
+  animation: qShockBlackout 0.30s steps(1, end) forwards;
+}
+
+@keyframes qShockBlackout {
+  0% { opacity: 1; }
+  74% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* === SIDE CONNECTOR BAY (COHESIVE LIFEPAK 15 MENU STYLE) === */
+.lp-side-bay {
+  width: 176px;
+  flex: 0 0 176px;
+  max-height: calc(100vh - 70px);
+  overflow-y: auto;
+  background: #c8ccd0;
+  border: 2px solid #1e2228;
+  border-radius: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  color: #111111;
+  font-family: 'Roboto Condensed', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+
+.lp-bay-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f5cb36;
+  background: #2e3338;
+  border-bottom: 1.5px solid #1e2228;
+  padding: 5px 8px;
+}
+
+.lp-ports-grid { display: flex; flex-direction: column; gap: 0; }
+
+.lp-port {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 7px;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid #596068;
+  background: #c8ccd0;
+  color: #2f3640;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lp-port:disabled { opacity: 0.45; cursor: not-allowed; }
+.lp-port-socket { width: 13px; height: 13px; border-radius: 50%; flex: 0 0 13px; border: 2px solid #475569; background: #1e2228; }
+.lp-port.is-co2 .lp-port-socket { border-color: #eab308; }
+.lp-port.is-spo2 .lp-port-socket { border-color: #0ea5e9; }
+.lp-port.is-nibp .lp-port-socket { border-color: #cbd5e1; }
+.lp-port.is-ip .lp-port-socket { border-color: #ef4444; }
+.lp-port.is-temp .lp-port-socket { border-color: #a855f7; }
+.lp-port.is-ecg .lp-port-socket,
+.lp-port.is-ecg12 .lp-port-socket { border-color: #22c55e; }
+.lp-port.is-plugged { background: #ffffff; color: #000000; }
+.lp-port.is-plugged .lp-port-socket { background: radial-gradient(circle, #ffffff 30%, #475569 80%); }
+.lp-port-meta { display: flex; flex-direction: column; line-height: 1.15; }
+.lp-port-meta b { font-size: 11px; }
+.lp-port-meta small { font-size: 9.5px; color: #47505a; }
+.lp-lead-legend { display: flex; flex-wrap: wrap; gap: 4px; font-size: 9.5px; font-weight: 700; color: #1f242b; padding: 5px 7px; background: #b8bdc3; border-bottom: 1.5px solid #484f58; }
+.lp-lead-dot-pill { display: inline-flex; align-items: center; gap: 3px; }
+.lp-lead-dot-pill i { width: 6px; height: 6px; border-radius: 50%; border: 1px solid #1e2228; }
+.lp-bay-subbox { display: flex; flex-direction: column; gap: 4px; padding: 6px 7px; border-bottom: 1.5px solid #484f58; }
+.lp-therapy-btn, .lp-pads-chest-btn, .lp-aux-btn { width: 100%; padding: 5px 7px; border-radius: 0; border: 1.5px solid #2c3138; background: #d8dce0; color: #111111; font-family: inherit; font-size: 10.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.lp-therapy-dot { width: 7px; height: 7px; border-radius: 50%; background: #475569; }
+.lp-therapy-dot.on { background: #16a34a; }
+.lp-pads-chest-btn.is-on { justify-content: center; background: #ffffff; color: #14532d; }
+.lp-pads-chest-btn:not(.is-on) { justify-content: center; background: #ef3b2d; color: #ffffff; }
+.lp-aux-btn { justify-content: center; }
+.lp-aux-btn.is-on { background: #1599f0; color: #ffffff; }
+.lp-batt-wells { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.lp-well { background: #ffffff; border: 1.5px solid #484f58; border-radius: 0; padding: 4px; display: flex; flex-direction: column; gap: 3px; }
+.lp-well.is-active { border-color: #1599f0; }
+.lp-well-head { display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 700; color: #111111; }
+.lp-well-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; height: 5px; }
+.lp-well-bars i { background: #cbd5e1; }
+.lp-well-bars i.green { background: #39b54a; }
+.lp-well-bars i.amber { background: #f59e0b; }
+.lp-well-bars i.red { background: #ef3b2d; }
+.lp-well-actions { display: flex; gap: 2px; }
+.lp-well-actions button { flex: 1; font-size: 9px; font-weight: 700; padding: 2px; border: 1px solid #484f58; background: #c8ccd0; color: #111111; border-radius: 0; cursor: pointer; }
+.lp-well-actions button:hover { background: #ffffff; }

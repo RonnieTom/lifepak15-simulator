@@ -1,0 +1,314 @@
+:root {
+  --bg-studio: #090c10;
+  --bg-bar: #0e1218;
+  --bg-panel: #10151c;
+  --border-hair: rgba(255, 255, 255, 0.09);
+  --text-main: #e6edf5;
+  --text-dim: #8c9bae;
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: #090c10;
+  color: var(--text-main);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-root {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* === AUTHENTIC LIFEPAK 15 CONSOLE TOP BAR (SHARP MENU AESTHETIC) === */
+.studio-bar {
+  height: 44px;
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  background: #23272c;
+  border-bottom: 2px solid #121518;
+  z-index: 30;
+  font-family: 'Roboto Condensed', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+
+.sb-left,
+.sb-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sb-physio-logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  display: block;
+  flex: 0 0 28px;
+}
+
+.sb-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f5cb36;
+}
+
+.sb-divider {
+  width: 1px;
+  height: 18px;
+  background: #474e57;
+}
+
+/* LIFEPAK 15 UNIFIED TABLE-STYLE MODE SWITCHER */
+.sb-nav {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  background: #c8ccd0;
+  border: 1.5px solid #121518;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.sb-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border: none;
+  border-right: 1.5px solid #484f58;
+  border-radius: 0;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sb-nav button:last-child {
+  border-right: none;
+}
+
+.sb-nav button:hover {
+  background: #dde0e4;
+  color: #000000;
+}
+
+.sb-nav button.is-on {
+  background: #ffffff;
+  color: #000000;
+}
+
+/* LIFEPAK 15 SEGMENTED CONTROLS */
+.sb-seg {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  background: #c8ccd0;
+  border: 1.5px solid #121518;
+  border-radius: 0;
+}
+
+.sb-ico {
+  margin: 0 4px 0 5px;
+  align-self: center;
+  color: #1f242b;
+}
+
+.sb-seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  border: none;
+  border-right: 1px solid #596068;
+  border-radius: 0;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sb-seg button:last-child {
+  border-right: none;
+}
+
+.sb-seg button:hover {
+  background: #dde0e4;
+}
+
+.sb-seg button.is-on {
+  background: #ffffff;
+  color: #000000;
+}
+
+.sb-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sb-vol input[type='range'] {
+  width: 54px;
+  accent-color: #f5cb36;
+  cursor: pointer;
+}
+
+.sb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1.5px solid #121518;
+  border-radius: 0;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sb-btn:hover {
+  background: #dde0e4;
+  color: #000000;
+}
+
+.sb-btn.icon {
+  padding: 0 6px;
+}
+
+.sb-btn.is-active {
+  background: #ffffff;
+  border-color: #121518;
+  color: #000000;
+}
+
+.sb-btn.danger:hover {
+  background: #ef3b2d;
+  color: #ffffff;
+}
+
+/* Shared LIFEPAK 15 style UI buttons for console & modals */
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1.5px solid #2c3138;
+  border-radius: 0;
+  background: #c8ccd0;
+  color: #111111;
+  font-family: 'Roboto Condensed', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ui-btn:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+.ui-btn.sm {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.ui-btn.lg {
+  padding: 9px 18px;
+  font-size: 13px;
+}
+
+.ui-btn.primary {
+  background: #1599f0;
+  border-color: #121518;
+  color: #ffffff;
+}
+
+.ui-btn.primary:hover {
+  background: #0d86d8;
+  color: #ffffff;
+}
+
+.ui-btn.danger {
+  background: #ef3b2d;
+  border-color: #121518;
+  color: #ffffff;
+}
+
+.ui-btn.danger:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.ui-btn.ghost {
+  background: #2e3338;
+  color: #f5cb36;
+}
+
+.ui-btn.ghost:hover {
+  background: #3b4148;
+  color: #ffffff;
+}
+
+/* === MAIN WORKSPACE: PHOTO DEVICE CENTERPIECE + SLEEK DRAWER === */
+.app-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: 10px;
+  padding: 10px 12px;
+  background: radial-gradient(circle at 42% 48%, #131820 0%, #090c10 72%);
+}
+
+.app-workspace.is-wide {
+  grid-template-columns: 1fr;
+}
+
+.device-stage {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+@media (max-width: 1160px) {
+  html,
+  body,
+  #root,
+  .app-root {
+    overflow-y: auto;
+    height: auto;
+  }
+  .app-workspace {
+    grid-template-columns: 1fr;
+  }
+}
