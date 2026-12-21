@@ -1426,6 +1426,10 @@
   font-family: 'Roboto Condensed', 'Segoe UI', 'Microsoft YaHei', sans-serif;
 }
 
+.lp-side-bay > * {
+  flex: 0 0 auto;
+}
+
 .lp-bay-title {
   font-size: 11px;
   font-weight: 700;

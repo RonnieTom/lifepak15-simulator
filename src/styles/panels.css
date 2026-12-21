@@ -152,8 +152,9 @@
   background: #484f58;
 }
 
-/* LIFEPAK 15 MENU SECTION BLOCK */
+/* LIFEPAK 15 MENU SECTION BLOCK — flex: 0 0 auto prevents flexbox squishing & enables clean scrolling! */
 .sp-section {
+  flex: 0 0 auto;
   background: #d8dce0;
   border: 1.5px solid #2c3138;
   border-radius: 0;
@@ -283,8 +284,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  margin-top: 6px;
+  gap: 5px;
+  padding: 7px 8px;
   font-size: 11px;
   font-weight: 700;
   color: #1f242b;
@@ -400,6 +401,7 @@
 }
 
 .sc-card-btn {
+  flex: 0 0 auto;
   padding: 6px 9px;
   border-radius: 0;
   border: none;
