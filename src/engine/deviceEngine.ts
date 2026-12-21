@@ -14,7 +14,7 @@ import {
   RHYTHM_CATALOG,
 } from './constants';
 
-const SETUP_STORAGE_KEY = 'lifepak15_setup_v1';
+const SETUP_STORAGE_KEY = 'lifepak15_setup_v2';
 
 export function loadSavedSetup(): SetupConfig {
   try {

@@ -1002,10 +1002,13 @@ class LifepakAudioEngine {
   }
 
   /**
-   * CPR Metronome Engine supporting all 4 official LIFEPAK 15 Age/Airway profiles:
-   * - Drift-corrected steady compression "pop/tock" beats (NEVER paused or interrupted)
-   * - Authentic recorded "3, 2, 1, ventilate... ventilate" (30:2 / 15:2) & "ventilate" (10:1)
-   *   overlaid cleanly on top without ever stopping or disturbing the compression cadence!
+   * CPR Metronome Engine matching the newer reference script (index.BD_9pFBO.js):
+   *  - Compression beat: metronome.mp3 (gain 0.90) at 110 BPM (~545ms) default, drift-corrected
+   *  - Ventilation prompt: ventilate_word.wav ("ventilate", gain 0.56)
+   *  - No-Airway (30:2 / 15:2, pauseForVent=true): after 30/15 compressions, pause 4000ms
+   *    to deliver 2 spaced "ventilate" prompts (2000ms apart), then resume compressions cleanly
+   *  - Airway (10:1, pauseForVent=false): NEVER pauses compressions; overlays "ventilate"
+   *    cleanly on every 10th compression without cutting off the voice on the next beat
    */
   public startMetronome(profile: MetronomeProfile, bpm: 100 | 104 | 110) {
     this.stopMetronome();
@@ -1020,21 +1023,37 @@ class LifepakAudioEngine {
     const step = () => {
       if (runId !== this.metroRunId) return;
       const prof = METRONOME_PROFILES[this.metroProfile];
-      void this.playSample('metronome', 0.86);
+      void this.playSample('metronome', 0.9);
       this.metroCount += 1;
 
       if (this.metroCount >= prof.compressions) {
         this.metroCount = 0;
-        // Overlay real LIFEPAK "3, 2, 1, ventilate... ventilate" (or "ventilate" for 10:1)
-        // WITHOUT ever pausing, delaying, or interfering with the steady pop-pop-pop rhythm!
-        if (prof.breaths >= 2) {
-          void this.playMetronomeVentVoice('ventilate', runId, 0.82);
+        if (prof.pauseForVent) {
+          // 30:2 or 15:2: after final compression beat wait 1 tick, then 4000ms ventilation pause
+          const breaths = Math.max(1, prof.breaths || 2);
+          const breathGapMs = Math.round(4000 / breaths);
+          const runBreath = (bIdx: number) => {
+            if (runId !== this.metroRunId) return;
+            void this.playMetronomeVentVoice('ventilate_word', runId, 0.56);
+            this.metroTimer = window.setTimeout(() => {
+              if (runId !== this.metroRunId) return;
+              if (bIdx + 1 < breaths) {
+                runBreath(bIdx + 1);
+              } else {
+                this.metroNextTickAt = performance.now();
+                step();
+              }
+            }, breathGapMs);
+          };
+          this.metroTimer = window.setTimeout(() => runBreath(0), Math.round(tickMs));
+          return;
         } else {
-          void this.playMetronomeVentVoice('ventilate_word', runId, 0.72);
+          // 10:1 Airway: overlay "ventilate" cleanly WITHOUT pausing or interrupting compression ticks
+          void this.playMetronomeVentVoice('ventilate_word', runId, 0.56);
         }
       }
 
-      // Drift-corrected next beat so compression cadence stays locked steady
+      // Drift-corrected next beat so compression cadence stays rock-steady
       this.metroNextTickAt += tickMs;
       const waitMs = Math.max(16, Math.round(this.metroNextTickAt - performance.now()));
       this.metroTimer = window.setTimeout(step, waitMs);

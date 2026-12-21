@@ -122,7 +122,7 @@ export const DEFAULT_SETUP: SetupConfig = {
   cprMaxAutoAnalyze: false,
   cprMaxMotionDetect: true,
   cprIntervalSec: 120,
-  metronomeBpm: 104,
+  metronomeBpm: 110,
   syncAfterShock: 'async',
   leadColorStandard: 'aha',
   acFilterHz: 60,
