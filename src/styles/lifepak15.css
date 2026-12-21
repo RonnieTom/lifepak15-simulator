@@ -534,12 +534,6 @@
   font-size: 2.8cqw;
   color: #72e03b;
   display: inline-block;
-  transition: transform 0.08s ease-out;
-}
-
-.lp-pblk-heart.is-flash-beat {
-  transform: scale(1.38);
-  filter: brightness(1.3);
 }
 
 .lp-tb-right-seg {

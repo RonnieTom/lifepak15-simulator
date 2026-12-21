@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ChannelSource, DeviceState, EcgLead, FaceplateLanguage, PatientState, UiLanguage } from '../../types/lifepak';
 import { METRONOME_PROFILES, RHYTHM_CATALOG } from '../../engine/constants';
 import { formatClock, formatElapsed, getDisplayedHr, getPacingStatus } from '../../engine/deviceEngine';
@@ -35,38 +35,16 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
   const ch2Ref = useRef<HTMLCanvasElement | null>(null);
   const ch3Ref = useRef<HTMLCanvasElement | null>(null);
   const signalBarRef = useRef<HTMLDivElement | null>(null);
-  const heartRef = useRef<HTMLSpanElement | null>(null);
-  const heartTimerRef = useRef<number | null>(null);
 
   const [liveHr, setLiveHr] = useState<number | null>(null);
   const zh = uiLang === 'zh';
-
-  const handleRWave = useCallback(
-    (source: 'ecg' | 'pacer') => {
-      if (heartRef.current) {
-        heartRef.current.classList.add('is-flash-beat');
-        if (heartTimerRef.current) clearTimeout(heartTimerRef.current);
-        heartTimerRef.current = window.setTimeout(() => {
-          heartRef.current?.classList.remove('is-flash-beat');
-        }, 160);
-      }
-      callbacks.onRWaveDetected(source);
-    },
-    [callbacks]
-  );
-
-  useEffect(() => {
-    return () => {
-      if (heartTimerRef.current) clearTimeout(heartTimerRef.current);
-    };
-  }, []);
 
   useLifepakWaveforms(
     { ch1: ch1Ref, ch2: ch2Ref, ch3: ch3Ref },
     {
       device,
       patient,
-      onRWaveDetected: handleRWave,
+      onRWaveDetected: callbacks.onRWaveDetected,
       onPacerPulse: callbacks.onPacerPulse,
       onSignalBarUpdate: (pct) => {
         if (signalBarRef.current) {
@@ -252,9 +230,7 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
       >
         <div className="lp-tb-hr-seg">
           <span>HR</span>
-          <span ref={heartRef} className="lp-pblk-heart">
-            ♥
-          </span>
+          <span className="lp-pblk-heart">♥</span>
         </div>
         <div className="lp-tb-right-seg">
           <div className="lp-rtop-badges">
