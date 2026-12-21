@@ -109,7 +109,9 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
   const powerTimerRef = useRef<number | null>(null);
   const dialElRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const lastWheelRef = useRef(0);
+  const lastWheelStepRef = useRef(0);
+  const lastWheelEventRef = useRef(0);
+  const wheelAccumRef = useRef(0);
   const dragRef = useRef({ active: false, lastAngle: 0, accum: 0, moved: false });
   const panDragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
 
@@ -151,7 +153,7 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
     setPowerHolding(false);
   };
 
-  // Interactive wheel rotation right on the photographed Speed Dial
+  // Interactive wheel rotation right on the photographed Speed Dial (damped, heavy detent feel)
   useEffect(() => {
     const el = dialElRef.current;
     if (!el) return;
@@ -160,9 +162,23 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
       e.stopPropagation();
       if (!device.powered) return;
       const now = performance.now();
-      if (now - lastWheelRef.current < 42) return;
-      lastWheelRef.current = now;
-      const dir: 1 | -1 = e.deltaY > 0 ? 1 : -1;
+      // Reset fractional accumulator after a short pause so every new scroll gesture starts fresh
+      if (now - lastWheelEventRef.current > 240) {
+        wheelAccumRef.current = 0;
+      }
+      lastWheelEventRef.current = now;
+
+      // Ignore rapid burst events within 155ms of the previous detent click
+      if (now - lastWheelStepRef.current < 155) return;
+
+      // Normalize line/page wheel units to pixels and require a deliberate notch (>= 90px)
+      const normDelta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * 120 : e.deltaY;
+      wheelAccumRef.current += normDelta;
+      if (Math.abs(wheelAccumRef.current) < 90) return;
+
+      const dir: 1 | -1 = wheelAccumRef.current > 0 ? 1 : -1;
+      wheelAccumRef.current = 0;
+      lastWheelStepRef.current = now;
       hw.onDialRotate(dir);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -247,7 +263,8 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
     if (diff < -Math.PI) diff += Math.PI * 2;
     dragRef.current.lastAngle = a;
     dragRef.current.accum += diff;
-    if (Math.abs(dragRef.current.accum) >= 0.34) {
+    // Deliberate ~39 deg physical detent per step (prevents accidental multi-row jumps)
+    if (Math.abs(dragRef.current.accum) >= 0.68) {
       const dir: 1 | -1 = dragRef.current.accum > 0 ? 1 : -1;
       dragRef.current.accum = 0;
       dragRef.current.moved = true;
@@ -282,9 +299,9 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
       hangingStrip.twelveLead?.stemiLocation ?? 'none',
       hangingStrip.twelveLead?.temperature ?? 36.8,
       hangingStrip.hr ?? 72,
-      250,
-      46,
-      3.6
+      204,
+      74,
+      4.4
     );
   }, [hangingStrip]);
 
@@ -296,9 +313,9 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
       hangingStrip.twelveLead?.stemiLocation ?? 'none',
       hangingStrip.twelveLead?.temperature ?? 36.8,
       hangingStrip.hr ?? 72,
-      250,
-      32,
-      3.6
+      204,
+      58,
+      4.4
     );
   }, [hangingStrip]);
 
@@ -451,7 +468,7 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
             title={uiLang === 'zh' ? `100mm 热敏纸仓 (${device.strips.length}份)` : `100mm Printer (${device.strips.length})`}
           />
 
-          {/* AUTHENTIC 100mm LIFEPAK 15 THERMAL STRIP SLOWLY FEEDING AT 25 mm/s! */}
+          {/* AUTHENTIC 100mm LIFEPAK 15 VERTICAL HANGING THERMAL STRIP (TIME AXIS ALONG FEED DIRECTION, -90° ROTATED!) */}
           <div className="fp-strip-chute" style={rectStyle(286, 597, 250, 16)}>
             {hangingStrip && (
               <div
@@ -463,73 +480,116 @@ export const Lifepak15Chassis: React.FC<Lifepak15ChassisProps> = ({
                 }}
                 title={
                   uiLang === 'zh'
-                    ? '点击展开查看完整 100mm 连续热敏打印单（再按 PRINT 可随时停止走纸）'
-                    : 'Click to inspect full 100mm continuous printout (press PRINT again to stop feed)'
+                    ? '点击展开横向查看完整 12 秒热敏打印单（再按 PRINT 可随时停止走纸）'
+                    : 'Click to inspect full 12s horizontal printout (press PRINT again to stop feed)'
                 }
               >
                 <div className="fp-strip-paper">
-                  {/* Top pure-white LIFEPAK 15 thermal annotation header */}
-                  <div className="fp-strip-top-margin">
-                    <div className="fp-strip-row1">
-                      <span>
-                        {stripDateTag} {hangingStrip.timestamp}
-                      </span>
-                      <span>
-                        HR {hangingStrip.hr ?? '---'} · SpO2 {hangingStrip.spo2 ?? '--'}% · CO2 {hangingStrip.etco2 ?? '--'}
-                      </span>
-                    </div>
-                    <div className="fp-strip-row2">
-                      <span>
-                        LEAD {hangingStrip.lead} ×{hangingStrip.gain} · {hangingStrip.speedMmSec}mm/s ·{' '}
-                        {device.ecgBandwidth === 'diagnostic' ? '0.05-150Hz' : '0.5-40Hz'}
-                      </span>
-                      <span>NIBP {hangingStrip.nibp}</span>
-                    </div>
-                    <div className="fp-strip-ticks" aria-hidden="true">
-                      <span>▼</span>
-                      <span>▼</span>
-                      <span>▼</span>
-                    </div>
-                  </div>
+                  <svg
+                    viewBox="0 0 195 232"
+                    className="fp-strip-vert-svg"
+                    aria-label="LIFEPAK 15 100mm Thermal ECG Strip"
+                  >
+                    <defs>
+                      <pattern id="lpStripGridPat" width="15" height="15" patternUnits="userSpaceOnUse">
+                        <rect width="15" height="15" fill="#fff4f4" />
+                        <path
+                          d="M 3 0 V 15 M 6 0 V 15 M 9 0 V 15 M 12 0 V 15 M 0 3 H 15 M 0 6 H 15 M 0 9 H 15 M 0 12 H 15"
+                          fill="none"
+                          stroke="rgba(225, 100, 100, 0.22)"
+                          strokeWidth="0.45"
+                        />
+                        <path
+                          d="M 15 0 L 0 0 0 15"
+                          fill="none"
+                          stroke="rgba(205, 65, 65, 0.48)"
+                          strokeWidth="0.7"
+                        />
+                      </pattern>
+                      <linearGradient id="lpStripSlotShadow" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#000000" stopOpacity="0.48" />
+                        <stop offset="45%" stopColor="#000000" stopOpacity="0.14" />
+                        <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+                      </linearGradient>
+                      <linearGradient id="lpStripPaperCurl" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#000000" stopOpacity="0.09" />
+                        <stop offset="8%" stopColor="#000000" stopOpacity="0" />
+                        <stop offset="92%" stopColor="#000000" stopOpacity="0" />
+                        <stop offset="100%" stopColor="#000000" stopOpacity="0.11" />
+                      </linearGradient>
+                    </defs>
 
-                  {/* Authentic 1mm / 5mm Red-Coral ECG Millimeter Grid */}
-                  <div className="fp-strip-grid">
-                    <div className="fp-strip-wavebox">
-                      <span className="fp-strip-ch-lbl">{hangingStrip.lead}</span>
-                      <svg viewBox="0 0 266 46" preserveAspectRatio="none" className="fp-strip-svg">
-                        <path d="M 1,30 L 5,30 L 5,10 L 12,10 L 12,30 L 16,30" fill="none" stroke="#111" strokeWidth="1.15" />
-                        <g transform="translate(16, 0)">
-                          <path d={hangingStripPath} fill="none" stroke="#0d0d0d" strokeWidth="1.2" />
-                        </g>
-                      </svg>
-                    </div>
-                    <div className="fp-strip-wavebox is-ch2">
-                      <span className="fp-strip-ch-lbl">{hangingStrip.lead === 'II' ? 'III' : 'II'}</span>
-                      <svg viewBox="0 0 266 32" preserveAspectRatio="none" className="fp-strip-svg">
-                        <path d="M 1,21 L 5,21 L 5,7 L 12,7 L 12,21 L 16,21" fill="none" stroke="#111" strokeWidth="1.0" />
-                        <g transform="translate(16, 0)">
-                          <path d={hangingStripPathCh2} fill="none" stroke="#141414" strokeWidth="1.1" />
-                        </g>
-                      </svg>
-                    </div>
-                  </div>
+                    {/* Rotated -90deg: x=[0..226] runs BOTTOM (leading edge t=0) -> TOP (printhead), y=[0..195] runs LEFT (header) -> RIGHT (footer) */}
+                    <g transform="translate(0, 226) rotate(-90)">
+                      {/* Warm thermal chart paper base */}
+                      <rect x="0" y="0" width="226" height="195" fill="#fffafa" />
 
-                  {/* Bottom pure-white Physio-Control LIFEPAK 15 footer */}
-                  <div className="fp-strip-bot-margin">
-                    <span>LIFEPAK 15 · SN 42015892 · ID {patient.patientId} · PHYSIO-CONTROL</span>
-                    <button
-                      type="button"
-                      className="fp-strip-tear"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTornStripId(hangingStrip.id);
-                      }}
-                      title={uiLang === 'zh' ? '撕下纸带（仍保存在打印记录中）' : 'Tear off strip (saved in history)'}
-                    >
-                      {uiLang === 'zh' ? '撕下' : 'Tear'}
-                    </button>
-                  </div>
-                  <div className="fp-strip-serrated" />
+                      {/* Pure-white 12mm top annotation margin (hangs along LEFT edge) */}
+                      <text x="5" y="10.5" fill="#111111" fontSize="6.8" fontWeight="700" fontFamily="Consolas, monospace">
+                        {stripDateTag} {hangingStrip.timestamp}  HR {hangingStrip.hr ?? '---'}  SpO2 {hangingStrip.spo2 ?? '--'}%  CO2 {hangingStrip.etco2 ?? '--'}
+                      </text>
+                      <text x="5" y="19.5" fill="#2b2b2b" fontSize="6.2" fontWeight="700" fontFamily="Consolas, monospace">
+                        LEAD {hangingStrip.lead} ×{hangingStrip.gain}  {hangingStrip.speedMmSec}mm/s  {device.ecgBandwidth === 'diagnostic' ? '0.05-150Hz' : '0.5-40Hz'}  NIBP {hangingStrip.nibp}
+                      </text>
+                      {/* 3-second margin ticks */}
+                      <polygon points="44,22 48,22 46,26" fill="#111111" />
+                      <polygon points="116,22 120,22 118,26" fill="#111111" />
+                      <polygon points="188,22 192,22 190,26" fill="#111111" />
+                      <line x1="0" y1="27" x2="226" y2="27" stroke="rgba(200, 65, 65, 0.6)" strokeWidth="0.9" />
+
+                      {/* 80mm active 1mm / 5mm red-coral ECG millimeter grid */}
+                      <rect x="0" y="27" width="226" height="148" fill="url(#lpStripGridPat)" />
+
+                      {/* Channel 1: 10mm/mV calibration step + primary ECG trace */}
+                      <path d="M 3,84 L 7,84 L 7,44 L 14,44 L 14,84 L 18,84" fill="none" stroke="#111111" strokeWidth="1.1" />
+                      <text x="21" y="40" fill="#111111" fontSize="7.2" fontWeight="800" fontFamily="Consolas, monospace">
+                        {hangingStrip.lead}
+                      </text>
+                      <g transform="translate(18, 33)">
+                        <path d={hangingStripPath} fill="none" stroke="#0d0d0d" strokeWidth="1.25" strokeLinejoin="round" />
+                      </g>
+
+                      {/* Channel divider */}
+                      <line x1="0" y1="110" x2="226" y2="110" stroke="rgba(205, 75, 75, 0.35)" strokeWidth="0.7" />
+
+                      {/* Channel 2: 10mm/mV cal step + secondary reference trace */}
+                      <path d="M 3,152 L 7,152 L 7,124 L 14,124 L 14,152 L 18,152" fill="none" stroke="#111111" strokeWidth="1.0" />
+                      <text x="21" y="122" fill="#111111" fontSize="6.8" fontWeight="800" fontFamily="Consolas, monospace">
+                        {hangingStrip.lead === 'II' ? 'III' : 'II'}
+                      </text>
+                      <g transform="translate(18, 113)">
+                        <path d={hangingStripPathCh2} fill="none" stroke="#151515" strokeWidth="1.1" strokeLinejoin="round" />
+                      </g>
+
+                      {/* Pure-white bottom LIFEPAK 15 footer margin (hangs along RIGHT edge) */}
+                      <line x1="0" y1="175" x2="226" y2="175" stroke="rgba(200, 65, 65, 0.5)" strokeWidth="0.85" />
+                      <text x="5" y="187.5" fill="#222222" fontSize="6.3" fontWeight="800" fontFamily="Consolas, monospace">
+                        LIFEPAK 15 · SN 42015892 · ID {patient.patientId} · PHYSIO-CONTROL
+                      </text>
+                    </g>
+
+                    {/* Subtle 3D curl shading & printer chute top cast shadow */}
+                    <rect x="0" y="0" width="195" height="226" fill="url(#lpStripPaperCurl)" pointerEvents="none" />
+                    <rect x="0" y="0" width="195" height="16" fill="url(#lpStripSlotShadow)" pointerEvents="none" />
+
+                    {/* Realistic serrated tear edge at leading bottom of paper */}
+                    <path
+                      d="M0,226 L5,231 L10,226 L15,231 L20,226 L25,231 L30,226 L35,231 L40,226 L45,231 L50,226 L55,231 L60,226 L65,231 L70,226 L75,231 L80,226 L85,231 L90,226 L95,231 L100,226 L105,231 L110,226 L115,231 L120,226 L125,231 L130,226 L135,231 L140,226 L145,231 L150,226 L155,231 L160,226 L165,231 L170,226 L175,231 L180,226 L185,231 L190,226 L195,231 L195,226 Z"
+                      fill="#f5eeee"
+                    />
+                  </svg>
+
+                  <button
+                    type="button"
+                    className="fp-strip-tear"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setTornStripId(hangingStrip.id);
+                    }}
+                    title={uiLang === 'zh' ? '撕下纸带（仍保存在打印记录中）' : 'Tear off strip (saved in history)'}
+                  >
+                    {uiLang === 'zh' ? '撕下' : 'Tear'}
+                  </button>
                 </div>
               </div>
             )}

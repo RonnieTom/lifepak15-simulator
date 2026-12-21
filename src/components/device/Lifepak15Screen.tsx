@@ -189,17 +189,31 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
 
   const menuSpec = buildActiveMenuSpec(device, patient, uiLang);
 
-  const showProgressBox =
+  // Layer 3 strict priority:
+  //  1. Active HV defib (charging / armed) or blocking analysis / user test / 12-lead
+  //  2. Open LIFEPAK 15 menu (CPR, Alarms, Options, Lead, Size, Event...) — NEVER blocked by passive AED!
+  //  3. Passive AED guidance panel (Start CPR, Connect Electrodes, Push Analyze, Motion Detected)
+  const hasBlockingDefibOrTest =
     device.defibState === 'charging' ||
     device.defibState === 'charged' ||
     device.overlay === 'user_test' ||
     device.overlay === 'twelve_lead_acquiring' ||
     (device.mode === 'aed' &&
-      (device.aedPhase === 'analyzing' ||
-        device.aedPhase === 'motion_detected' ||
-        device.aedPhase === 'connect_electrodes' ||
-        device.aedPhase === 'no_shock_advised' ||
-        device.aedPhase === 'cpr'));
+      (device.aedPhase === 'analyzing' || device.aedPhase === 'shock_advised_charging'));
+
+  const showMenuModal = !hasBlockingDefibOrTest && Boolean(menuSpec);
+
+  const showAedPassiveModal =
+    !hasBlockingDefibOrTest &&
+    !showMenuModal &&
+    device.mode === 'aed' &&
+    (device.aedPhase === 'connect_electrodes' ||
+      device.aedPhase === 'motion_detected' ||
+      device.aedPhase === 'no_shock_advised' ||
+      device.aedPhase === 'cpr' ||
+      device.aedPhase === 'push_analyze');
+
+  const showProgressBox = hasBlockingDefibOrTest || showAedPassiveModal;
 
   const currentChargedJ = Math.round((device.energyJoules * device.chargeProgress) / 100);
   const bottomNotice = device.eventToast
@@ -676,12 +690,18 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
               </>
             )}
 
-            {device.defibState === 'idle' && device.overlay === 'none' && device.mode === 'aed' && (
+            {device.defibState === 'idle' &&
+              device.overlay !== 'user_test' &&
+              device.overlay !== 'twelve_lead_acquiring' &&
+              device.mode === 'aed' && (
               <>
                 {device.aedPhase === 'cpr' ? (
                   <div className="lp-aed-cpr-hero">
                     <div className="lp-aed-cpr-lbl">{zh ? '开始心肺复苏 (Start CPR)' : 'Start CPR'}</div>
                     <div className="lp-aed-cpr-clock">{formatElapsed(device.aedCprRemainingSec).slice(3)}</div>
+                    <div className="lp-prog-foot">
+                      {zh ? '按 CPR 调整/停止 · 按 HOME 切回手动' : 'Press CPR for options · HOME for Manual'}
+                    </div>
                   </div>
                 ) : (
                   <>
@@ -689,21 +709,25 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
                       {device.aedPhase === 'connect_electrodes' && (zh ? '请连接除颤电极片' : 'Connect Electrodes')}
                       {device.aedPhase === 'analyzing' && (zh ? '正在分析心律 — 请保持远离' : 'Analyzing Now — Stand Clear')}
                       {device.aedPhase === 'motion_detected' && (zh ? '检测到移动 — 请停止移动!' : 'Motion Detected — Stop Motion!')}
+                      {device.aedPhase === 'shock_advised_charging' && (zh ? '建议电击 — 正在准备充电...' : 'Shock Advised — Preparing Charge...')}
                       {device.aedPhase === 'no_shock_advised' && (zh ? '不建议电击' : 'No Shock Advised')}
+                      {device.aedPhase === 'push_analyze' && (zh ? '请按 ANALYZE 键重新分析' : 'Push ANALYZE to Re-Analyze')}
                     </div>
                     {device.aedPhase === 'analyzing' && (
                       <div className="lp-prog-line">
                         <div className="lp-prog-track">
                           <div
                             className="lp-prog-fill"
-                            style={{ width: `${Math.min(100, ((6 - device.aedTimerSec) / 6) * 100)}%` }}
+                            style={{ width: `${Math.min(100, ((5 - device.aedTimerSec) / 5) * 100)}%` }}
                           />
                         </div>
                         <span className="lp-prog-j">{device.aedTimerSec}s</span>
                       </div>
                     )}
                     <div className="lp-prog-foot">
-                      {zh ? `已实施电击次数：${device.shockCount}` : `Shocks delivered: ${device.shockCount}`}
+                      {zh
+                        ? `已电击：${device.shockCount} 次 · 按 HOME 或能量键切回手动`
+                        : `Shocks: ${device.shockCount} · Press HOME or ENERGY for Manual`}
                     </div>
                   </>
                 )}
@@ -713,7 +737,7 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
         </div>
       )}
 
-      {!showProgressBox && menuSpec && (
+      {showMenuModal && menuSpec && (
         <div className="lp-lp15-box">
           <div className="lp-lp15-box-hd">{menuSpec.title}</div>
           {(() => {

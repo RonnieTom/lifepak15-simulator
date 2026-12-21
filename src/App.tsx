@@ -132,6 +132,20 @@ export const App: React.FC = () => {
   const nibpTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const printStopTimerRef = useRef<number | null>(null);
+  const aedTimersRef = useRef<number[]>([]);
+
+  const clearAedTimers = useCallback(() => {
+    aedTimersRef.current.forEach((id) => clearTimeout(id));
+    aedTimersRef.current = [];
+  }, []);
+
+  const scheduleAed = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      aedTimersRef.current = aedTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    aedTimersRef.current.push(id);
+  }, []);
 
   useEffect(() => {
     try {
@@ -164,9 +178,10 @@ export const App: React.FC = () => {
     return () => {
       audioEngine.setActivityListener(null);
       audioEngine.stopAll();
+      clearAedTimers();
       if (pulseTimer) clearTimeout(pulseTimer);
     };
-  }, []);
+  }, [clearAedTimers]);
 
   const flashEventToast = useCallback((text: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -275,6 +290,7 @@ export const App: React.FC = () => {
   const disarmDefib = useCallback(
     (silent = false) => {
       clearChargeTimer();
+      clearAedTimers();
       if (!silent) audioEngine.playDisarmDump();
       else {
         audioEngine.stopChargingTone();
@@ -286,11 +302,15 @@ export const App: React.FC = () => {
         chargeProgress: 0,
         chargedRemainingSec: 0,
         syncHoldActive: false,
+        aedPhase:
+          d.mode === 'aed' && (d.aedPhase === 'push_to_shock' || d.aedPhase === 'shock_advised_charging')
+            ? 'push_analyze'
+            : d.aedPhase,
         statusMessageEn: silent ? d.statusMessageEn : 'DISARMED — ENERGY DUMPED INTERNALLY',
         statusMessageZh: silent ? d.statusMessageZh : '已内部泄放解除充电',
       }));
     },
-    [clearChargeTimer]
+    [clearAedTimers, clearChargeTimer]
   );
 
   const beginCharge = useCallback(
@@ -335,7 +355,11 @@ export const App: React.FC = () => {
           audioEngine.stopChargingTone();
           void audioEngine.startReadyTone();
           if (isAed) {
-            setTimeout(() => audioEngine.playAedPrompt('push_to_shock'), 220);
+            scheduleAed(() => {
+              if (deviceRef.current.powered && deviceRef.current.defibState === 'charged') {
+                audioEngine.playAedPrompt('push_to_shock');
+              }
+            }, 220);
           }
           setDevice((prev) => ({
             ...prev,
@@ -351,7 +375,7 @@ export const App: React.FC = () => {
         }
       }, 60);
     },
-    [clearChargeTimer]
+    [clearChargeTimer, scheduleAed]
   );
 
   const executeShock = useCallback(() => {
@@ -371,9 +395,18 @@ export const App: React.FC = () => {
     setPatient(outcome.nextPatient);
 
     const isAed = d.mode === 'aed';
+    clearAedTimers();
     if (isAed) {
-      setTimeout(() => audioEngine.playAedPrompt('shock_delivered'), 420);
-      setTimeout(() => audioEngine.playAedPrompt('no_pulse_start_cpr'), 1900);
+      scheduleAed(() => {
+        if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+          audioEngine.playAedPrompt('shock_delivered');
+        }
+      }, 420);
+      scheduleAed(() => {
+        if (deviceRef.current.powered && deviceRef.current.mode === 'aed' && deviceRef.current.aedPhase === 'cpr') {
+          audioEngine.playAedPrompt('no_pulse_start_cpr');
+        }
+      }, 1900);
     }
 
     setScenarioFlags((f) => ({
@@ -422,11 +455,14 @@ export const App: React.FC = () => {
     flashEventToast(uiLang === 'zh' ? outcome.summaryZh : outcome.summaryEn);
 
     if (isAed) {
-      setTimeout(() => {
-        audioEngine.startMetronome(deviceRef.current.metronomeProfile, deviceRef.current.setup.metronomeBpm);
+      scheduleAed(() => {
+        const cur = deviceRef.current;
+        if (cur.powered && cur.mode === 'aed' && cur.aedPhase === 'cpr' && cur.metronomeActive) {
+          audioEngine.startMetronome(cur.metronomeProfile, cur.setup.metronomeBpm);
+        }
       }, 2600);
     }
-  }, [appendLog, flashEventToast, uiLang]);
+  }, [appendLog, clearAedTimers, flashEventToast, scheduleAed, uiLang]);
 
   const stopNibp = useCallback(() => {
     if (nibpTimerRef.current !== null) {
@@ -674,11 +710,24 @@ export const App: React.FC = () => {
         let nextAedCpr = prev.aedCprRemainingSec;
 
         if (prev.mode === 'aed') {
-          if (prev.aedPhase === 'analyzing') {
+          if (prev.aedPhase === 'connect_electrodes') {
+            if (hasTherapyContact(p).ok) {
+              nextAedPhase = 'push_analyze';
+              scheduleAed(() => {
+                if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+                  audioEngine.playAedPrompt('push_analyze');
+                }
+              }, 0);
+            }
+          } else if (prev.aedPhase === 'analyzing') {
             if (p.artifacts.patientMotion && prev.setup.cprMaxMotionDetect) {
               nextAedPhase = 'motion_detected';
               nextAedTimer = 0;
-              setTimeout(() => audioEngine.playAedPrompt('motion_detected'), 0);
+              scheduleAed(() => {
+                if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+                  audioEngine.playAedPrompt('motion_detected');
+                }
+              }, 0);
             } else {
               nextAedTimer = Math.max(0, prev.aedTimerSec - 1);
               if (nextAedTimer === 0) {
@@ -687,22 +736,43 @@ export const App: React.FC = () => {
                 if (shockable) {
                   nextAedPhase = 'shock_advised_charging';
                   const j = prev.setup.aedEnergyProtocol[Math.min(2, prev.aedShockIndex)];
-                  setTimeout(() => {
+                  scheduleAed(() => {
+                    if (!deviceRef.current.powered || deviceRef.current.mode !== 'aed') return;
                     audioEngine.playAedPrompt('shock_advised');
                     appendLog('aed', `AED: SHOCK ADVISED (${j} J)`, `AED 判定：建议电击 (${j} J)`);
-                    setTimeout(() => beginCharge(j, true), 1200);
+                    scheduleAed(() => {
+                      if (
+                        deviceRef.current.powered &&
+                        deviceRef.current.mode === 'aed' &&
+                        deviceRef.current.aedPhase === 'shock_advised_charging'
+                      ) {
+                        beginCharge(j, true);
+                      }
+                    }, 1200);
                   }, 0);
                 } else {
                   nextAedPhase = 'cpr';
                   nextAedCpr = prev.setup.cprIntervalSec;
-                  setTimeout(() => {
+                  scheduleAed(() => {
+                    if (!deviceRef.current.powered || deviceRef.current.mode !== 'aed') return;
                     audioEngine.playAedPrompt('no_shock_advised');
                     appendLog('aed', 'AED: NO SHOCK ADVISED', 'AED 判定：不建议电击');
-                    setTimeout(() => audioEngine.playAedPrompt('check_for_pulse'), 1800);
-                    setTimeout(() => audioEngine.playAedPrompt('no_pulse_start_cpr'), 3400);
-                    setTimeout(() => {
-                      setDevice((cur) => (cur.mode === 'aed' ? { ...cur, metronomeActive: true } : cur));
-                      audioEngine.startMetronome(deviceRef.current.metronomeProfile, deviceRef.current.setup.metronomeBpm);
+                    scheduleAed(() => {
+                      if (deviceRef.current.powered && deviceRef.current.mode === 'aed' && deviceRef.current.aedPhase === 'cpr') {
+                        audioEngine.playAedPrompt('check_for_pulse');
+                      }
+                    }, 1800);
+                    scheduleAed(() => {
+                      if (deviceRef.current.powered && deviceRef.current.mode === 'aed' && deviceRef.current.aedPhase === 'cpr') {
+                        audioEngine.playAedPrompt('no_pulse_start_cpr');
+                      }
+                    }, 3400);
+                    scheduleAed(() => {
+                      const cur = deviceRef.current;
+                      if (cur.powered && cur.mode === 'aed' && cur.aedPhase === 'cpr') {
+                        setDevice((st) => (st.mode === 'aed' && st.aedPhase === 'cpr' ? { ...st, metronomeActive: true } : st));
+                        audioEngine.startMetronome(cur.metronomeProfile, cur.setup.metronomeBpm);
+                      }
                     }, 4600);
                   }, 0);
                 }
@@ -712,13 +782,18 @@ export const App: React.FC = () => {
             if (!p.artifacts.patientMotion) {
               nextAedPhase = 'analyzing';
               nextAedTimer = 5;
-              setTimeout(() => audioEngine.playAedPrompt('analyzing_now'), 0);
+              scheduleAed(() => {
+                if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+                  audioEngine.playAedPrompt('analyzing_now');
+                }
+              }, 0);
             }
           } else if (prev.aedPhase === 'cpr') {
             nextAedCpr = Math.max(0, prev.aedCprRemainingSec - 1);
             if (nextAedCpr === 0) {
               nextAedPhase = 'push_analyze';
-              setTimeout(() => {
+              scheduleAed(() => {
+                if (!deviceRef.current.powered || deviceRef.current.mode !== 'aed') return;
                 audioEngine.stopMetronome();
                 audioEngine.playAedPrompt('push_analyze');
                 setDevice((cur) => ({ ...cur, metronomeActive: false }));
@@ -768,7 +843,7 @@ export const App: React.FC = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [appendLog, beginCharge, disarmDefib, pushStrip, triggerNibp]);
+  }, [appendLog, beginCharge, disarmDefib, pushStrip, scheduleAed, triggerNibp]);
 
   // --- SYNC ALARM AUDIO ---
   useEffect(() => {
@@ -915,6 +990,7 @@ export const App: React.FC = () => {
   const handlePowerOff = useCallback(() => {
     keyClick();
     clearChargeTimer();
+    clearAedTimers();
     stopNibp();
     audioEngine.stopAll();
     setMenuEditing(false);
@@ -926,17 +1002,19 @@ export const App: React.FC = () => {
       chargeProgress: 0,
       pacerActive: false,
       metronomeActive: false,
+      aedPhase: 'idle',
       overlay: 'none',
       speedDialIndex: -1,
       activeAlarms: [],
     }));
-  }, [clearChargeTimer, stopNibp]);
+  }, [clearAedTimers, clearChargeTimer, stopNibp]);
 
   const startAedAnalyze = useCallback(() => {
     const d = deviceRef.current;
     const p = patientRef.current;
     if (!d.powered || d.booting) return;
     keyClick();
+    clearAedTimers();
     disarmDefib(true);
     audioEngine.stopMetronome();
     setMenuEditing(false);
@@ -967,11 +1045,11 @@ export const App: React.FC = () => {
       metronomeActive: false,
       overlay: 'none',
       aedPhase: 'analyzing',
-      aedTimerSec: 6,
+      aedTimerSec: 5,
       statusMessageEn: 'ANALYZING NOW — STAND CLEAR',
       statusMessageZh: '正在分析心律 — 请勿触碰患者',
     }));
-  }, [appendLog, disarmDefib]);
+  }, [appendLog, clearAedTimers, disarmDefib]);
 
   const start12LeadAcquire = useCallback(() => {
     const d = deviceRef.current;
@@ -1030,6 +1108,7 @@ export const App: React.FC = () => {
     setDevice((prev) => ({
       ...prev,
       mode: 'manual',
+      aedPhase: 'idle',
       pacerActive: false,
       metronomeActive: false,
       overlay: 'user_test',
@@ -1606,6 +1685,14 @@ export const App: React.FC = () => {
     },
     onCpr: () => {
       if (!device.powered || device.booting) return;
+      if (
+        device.defibState === 'charging' ||
+        device.defibState === 'charged' ||
+        (device.mode === 'aed' &&
+          (device.aedPhase === 'analyzing' || device.aedPhase === 'shock_advised_charging'))
+      ) {
+        return;
+      }
       keyClick();
       if (!device.metronomeActive) {
         setScenarioFlags((f) => ({ ...f, metronomeUsed: true }));
@@ -1644,11 +1731,13 @@ export const App: React.FC = () => {
     onSync: () => {
       if (!device.powered || device.booting) return;
       keyClick();
+      clearAedTimers();
       setDevice((d) => {
         const nextSync = !d.syncEnabled;
         return {
           ...d,
           mode: 'manual',
+          aedPhase: 'idle',
           syncEnabled: nextSync,
           statusMessageEn: nextSync ? 'SYNC ON — VERIFY ▼ R-WAVE MARKERS' : 'SYNC OFF',
           statusMessageZh: nextSync ? '同步电复律已开 — 核对 R 波 ▼ 标记' : '同步电复律已关',
@@ -1681,6 +1770,27 @@ export const App: React.FC = () => {
     onHome: () => {
       if (!device.powered || device.booting) return;
       keyClick();
+      if (device.overlay !== 'none') {
+        closeMenus();
+        return;
+      }
+      if (
+        device.mode === 'aed' &&
+        device.defibState === 'idle' &&
+        device.aedPhase !== 'analyzing' &&
+        device.aedPhase !== 'shock_advised_charging'
+      ) {
+        clearAedTimers();
+        setDevice((d) => ({
+          ...d,
+          mode: 'manual',
+          aedPhase: 'idle',
+          speedDialIndex: -1,
+          statusMessageEn: 'MANUAL MODE — READY',
+          statusMessageZh: '已返回手动监护主屏',
+        }));
+        return;
+      }
       closeMenus();
     },
     onSunVueKey: () => {
@@ -1690,6 +1800,7 @@ export const App: React.FC = () => {
     onEnergyStep: (delta) => {
       if (!device.powered || device.booting) return;
       keyClick();
+      clearAedTimers();
       if (device.defibState === 'charging' || device.defibState === 'charged') {
         disarmDefib(false);
       }
@@ -1706,6 +1817,7 @@ export const App: React.FC = () => {
     onCharge: () => {
       if (!device.powered || device.booting) return;
       keyClick();
+      clearAedTimers();
       if (device.defibState === 'charging' || device.defibState === 'charged') return;
       setDevice((d) => ({ ...d, mode: 'manual', aedPhase: 'idle' }));
       beginCharge(device.energyJoules, false);
@@ -1731,6 +1843,7 @@ export const App: React.FC = () => {
     onPacerToggle: () => {
       if (!device.powered || device.booting) return;
       keyClick();
+      clearAedTimers();
       disarmDefib(true);
       setDevice((d) => {
         const nextOn = !d.pacerActive;
@@ -1738,6 +1851,7 @@ export const App: React.FC = () => {
         return {
           ...d,
           mode: nextOn ? 'pacer' : 'manual',
+          aedPhase: 'idle',
           pacerActive: nextOn,
           pacerCurrent: nextOn ? d.pacerCurrent : 0,
           pacerPaused: false,
@@ -1791,6 +1905,7 @@ export const App: React.FC = () => {
   const loadScenario = useCallback(
     (sc: ClinicalScenario) => {
       clearChargeTimer();
+      clearAedTimers();
       stopNibp();
       audioEngine.stopAll();
       setActiveScenarioId(sc.id);
@@ -1818,7 +1933,7 @@ export const App: React.FC = () => {
       setMode('scenario');
       setShowRightPanel(true);
     },
-    [clearChargeTimer, stopNibp]
+    [clearAedTimers, clearChargeTimer, stopNibp]
   );
 
   const applyPreset = useCallback((preset: string) => {
@@ -1853,6 +1968,7 @@ export const App: React.FC = () => {
 
   const handleResetAll = useCallback(() => {
     clearChargeTimer();
+    clearAedTimers();
     stopNibp();
     audioEngine.stopAll();
     setPatient(createInitialPatient());
@@ -1863,7 +1979,7 @@ export const App: React.FC = () => {
     setMenuEditing(false);
     setZoom(1);
     setPan({ x: 0, y: 0 });
-  }, [clearChargeTimer, stopNibp]);
+  }, [clearAedTimers, clearChargeTimer, stopNibp]);
 
   const stepZoom = useCallback((delta: number) => {
     setZoom((z) => {

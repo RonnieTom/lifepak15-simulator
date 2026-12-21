@@ -194,6 +194,10 @@ export const QaTestBench: React.FC<QaTestBenchProps> = ({
               <span>▶ 100mm Thermal Printer Paper Feed</span>
               <small>SYNTH</small>
             </button>
+            <button type="button" className="qa-snd-btn" onClick={() => audioEngine.playVentilationToneWave()}>
+              <span>▶ {lang === 'zh' ? 'CPR 呼吸提示声音波 (不打断节拍)' : 'CPR Ventilation Breath Tone Wave'}</span>
+              <small>SYNTH</small>
+            </button>
           </div>
         </div>
 

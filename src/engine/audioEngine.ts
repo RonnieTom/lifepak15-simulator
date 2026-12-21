@@ -88,8 +88,10 @@ class LifepakAudioEngine {
 
   // Metronome scheduler
   private metroTimer: number | null = null;
+  private metroVentTimers: number[] = [];
   private metroRunId = 0;
   private metroCount = 0;
+  private metroNextTickAt = 0;
   private metroProfile: MetronomeProfile = 'adult_noairway';
   private metroBpm: 100 | 104 | 110 = 104;
 
@@ -842,7 +844,94 @@ class LifepakAudioEngine {
     }
   }
 
-  /** CPR Metronome Engine supporting all 4 official LIFEPAK 15 Age/Airway profiles */
+  /**
+   * Authentic LIFEPAK 15 psychoacoustic CPR ventilation tone wave ("声音波"):
+   * Smooth, resonant rising-then-falling breath-envelope harmonic wave designed
+   * to sit in a distinct spectral band so it NEVER masks or interrupts the dry
+   * percussive compression "pop/tock" clicks.
+   */
+  public playVentilationToneWave() {
+    const ctx = this.unlock();
+    if (!ctx || !this.masterGain || this.muted) return;
+    const now = ctx.currentTime;
+    const dur = 0.72;
+
+    // Master smooth breath-contour envelope (gentle rise -> hold -> smooth fall)
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.24, now + 0.18);
+    env.gain.setValueAtTime(0.24, now + 0.36);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    // Warm low-pass shaping so it sounds silky & acoustic (never harsh alarm buzz)
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1150, now);
+    lp.frequency.linearRampToValueAtTime(1650, now + 0.28);
+    lp.frequency.linearRampToValueAtTime(920, now + dur);
+    lp.Q.value = 1.2;
+
+    // Primary fundamental glide (smooth breath inhale/exhale arc: 440 -> 587 -> 494 Hz)
+    const osc1 = ctx.createOscillator();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(430, now);
+    osc1.frequency.exponentialRampToValueAtTime(590, now + 0.28);
+    osc1.frequency.exponentialRampToValueAtTime(485, now + dur);
+
+    // Soft 2nd harmonic warmth (gentle triangle a fifth/octave above, low level)
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(860, now);
+    osc2.frequency.exponentialRampToValueAtTime(1180, now + 0.28);
+    osc2.frequency.exponentialRampToValueAtTime(970, now + dur);
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.22;
+
+    // Subtle airy filtered breath whoosh texture layered underneath
+    const nLen = Math.floor(ctx.sampleRate * dur);
+    const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
+    const ch = nBuf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) {
+      const u = i / nLen;
+      const bell = Math.sin(Math.PI * u);
+      ch[i] = (Math.random() * 2 - 1) * bell * bell * 0.22;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = nBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(780, now);
+    bp.frequency.linearRampToValueAtTime(1280, now + 0.28);
+    bp.frequency.linearRampToValueAtTime(700, now + dur);
+    bp.Q.value = 2.4;
+    const ng = ctx.createGain();
+    ng.gain.value = 0.32;
+
+    osc1.connect(lp);
+    osc2.connect(g2);
+    g2.connect(lp);
+    noise.connect(bp);
+    bp.connect(ng);
+    ng.connect(lp);
+
+    lp.connect(env);
+    env.connect(this.masterGain);
+
+    osc1.start(now);
+    osc2.start(now);
+    noise.start(now);
+    osc1.stop(now + dur + 0.03);
+    osc2.stop(now + dur + 0.03);
+    noise.stop(now + dur + 0.03);
+
+    this.emitActivity('cpr_vent_tone_wave');
+  }
+
+  /**
+   * CPR Metronome Engine supporting all 4 official LIFEPAK 15 Age/Airway profiles:
+   * - Drift-corrected steady compression "pop/tock" beats (NEVER paused or interrupted)
+   * - Smooth acoustic ventilation tone wave layered cleanly over the beats
+   */
   public startMetronome(profile: MetronomeProfile, bpm: 100 | 104 | 110) {
     this.stopMetronome();
     this.metroProfile = profile;
@@ -850,30 +939,37 @@ class LifepakAudioEngine {
     this.metroCount = 0;
     const runId = ++this.metroRunId;
 
-    const tickMs = Math.round(60000 / this.metroBpm);
+    const tickMs = 60000 / this.metroBpm;
+    this.metroNextTickAt = performance.now();
 
     const step = () => {
       if (runId !== this.metroRunId) return;
       const prof = METRONOME_PROFILES[this.metroProfile];
-      void this.playSample('metronome', 0.85);
+      void this.playSample('metronome', 0.86);
       this.metroCount += 1;
 
       if (this.metroCount >= prof.compressions) {
         this.metroCount = 0;
-        if (prof.pauseForVent) {
-          // 30:2 or 15:2: play authentic LIFEPAK "3, 2, 1, ventilate... ventilate" full 6s cycle
-          this.metroTimer = window.setTimeout(() => {
-            if (runId !== this.metroRunId) return;
-            void this.playSample('ventilate', 0.85);
-            this.metroTimer = window.setTimeout(step, 6000);
-          }, tickMs);
-          return;
-        } else {
-          // 10:1 continuous compressions: overlay "ventilate" without stopping ticks
-          void this.playSample('ventilate_word', 0.62);
+        // Layer smooth breath tone wave(s) WITHOUT ever stopping or disrupting the pop-pop-pop rhythm
+        const breaths = Math.max(1, prof.breaths);
+        for (let b = 0; b < breaths; b++) {
+          const delayMs = Math.round(b * 1050);
+          if (delayMs === 0) {
+            this.playVentilationToneWave();
+          } else {
+            const tid = window.setTimeout(() => {
+              if (runId !== this.metroRunId) return;
+              this.playVentilationToneWave();
+            }, delayMs);
+            this.metroVentTimers.push(tid);
+          }
         }
       }
-      this.metroTimer = window.setTimeout(step, tickMs);
+
+      // Drift-corrected next beat so compression cadence stays locked steady
+      this.metroNextTickAt += tickMs;
+      const waitMs = Math.max(16, Math.round(this.metroNextTickAt - performance.now()));
+      this.metroTimer = window.setTimeout(step, waitMs);
     };
 
     step();
@@ -885,6 +981,8 @@ class LifepakAudioEngine {
       clearTimeout(this.metroTimer);
       this.metroTimer = null;
     }
+    this.metroVentTimers.forEach((id) => clearTimeout(id));
+    this.metroVentTimers = [];
     this.metroCount = 0;
   }
 

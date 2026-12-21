@@ -189,29 +189,24 @@
   pointer-events: none;
 }
 
-/* Realistic slow 25 mm/s constant-speed thermal paper feed window! */
+/* Realistic slow 25 mm/s constant-speed vertical 100mm thermal paper feed window! */
 .fp-strip-window {
   position: absolute;
   top: 22%;
-  left: 1.5%;
-  right: 1.5%;
+  left: 11%;
+  right: 11%;
   pointer-events: auto;
   cursor: pointer;
   overflow: hidden;
-  border-top: 2px solid rgba(0, 0, 0, 0.58);
+  border-top: 2px solid rgba(0, 0, 0, 0.72);
+  perspective: 520px;
 }
 
 .fp-strip-paper {
   position: relative;
   width: 100%;
-  container-type: inline-size;
-  background: #fffafa;
-  color: #111111;
-  font-family: Consolas, 'Courier New', monospace;
-  border-left: 1px solid #d5c2c2;
-  border-right: 1px solid #d5c2c2;
-  padding-bottom: 5px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  transform-origin: top center;
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.72));
   animation: fpStripFeedSlow 5.2s linear forwards;
 }
 
@@ -221,124 +216,41 @@
 
 @keyframes fpStripFeedSlow {
   from {
-    transform: translateY(-100%);
+    transform: translateY(-100%) rotateX(7deg);
   }
   to {
-    transform: translateY(0%);
+    transform: translateY(0%) rotateX(4deg);
   }
 }
 
-/* Pure-white LIFEPAK 15 top thermal annotation header margin (NO pink grid!) */
-.fp-strip-top-margin {
-  background: #fffafa;
-  padding: 1.8cqw 2.4cqw 0.4cqw;
-  border-bottom: 1px solid rgba(200, 65, 65, 0.55);
-}
-
-.fp-strip-row1,
-.fp-strip-row2 {
-  display: flex;
-  justify-content: space-between;
-  gap: 2cqw;
-  white-space: nowrap;
-  overflow: hidden;
-  line-height: 1.25;
-}
-
-.fp-strip-row1 {
-  font-size: 2.75cqw;
-  font-weight: 800;
-  color: #111111;
-}
-
-.fp-strip-row2 {
-  font-size: 2.45cqw;
-  font-weight: 700;
-  color: #2b2b2b;
-}
-
-.fp-strip-ticks {
-  display: flex;
-  justify-content: space-around;
-  font-size: 2.1cqw;
-  line-height: 0.9;
-  color: #111111;
-  margin-top: 0.4cqw;
-}
-
-/* Authentic 1mm / 5mm red-coral millimeter ECG grid */
-.fp-strip-grid {
-  background:
-    repeating-linear-gradient(to right, rgba(210, 65, 65, 0.42) 0 1px, transparent 1px 15px),
-    repeating-linear-gradient(to bottom, rgba(210, 65, 65, 0.42) 0 1px, transparent 1px 15px),
-    repeating-linear-gradient(to right, rgba(225, 105, 105, 0.17) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(to bottom, rgba(225, 105, 105, 0.17) 0 1px, transparent 1px 3px),
-    #fff4f4;
-  padding: 0.8cqw 0;
-}
-
-.fp-strip-wavebox {
-  position: relative;
-  height: 18cqw;
-  width: 100%;
-}
-
-.fp-strip-wavebox.is-ch2 {
-  height: 12.5cqw;
-  border-top: 1px solid rgba(205, 75, 75, 0.3);
-}
-
-.fp-strip-ch-lbl {
-  position: absolute;
-  top: 0.6cqw;
-  left: 6.5cqw;
-  font-size: 2.35cqw;
-  font-weight: 800;
-  color: #111111;
-}
-
-.fp-strip-svg {
-  width: 100%;
-  height: 100%;
+.fp-strip-vert-svg {
   display: block;
-}
-
-/* Pure-white bottom LIFEPAK 15 Physio-Control footer margin */
-.fp-strip-bot-margin {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: #fffafa;
-  border-top: 1px solid rgba(200, 65, 65, 0.45);
-  padding: 1.1cqw 2.4cqw 1.4cqw;
-  font-size: 2.35cqw;
-  font-weight: 800;
-  color: #1f1f1f;
-  white-space: nowrap;
+  width: 100%;
+  height: auto;
+  border-left: 1px solid #d5c2c2;
+  border-right: 1px solid #d5c2c2;
 }
 
 .fp-strip-tear {
+  position: absolute;
+  right: 4px;
+  bottom: 9px;
+  z-index: 4;
   border: 1px solid #b45353;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.94);
   color: #7f1d1d;
-  font-size: 2.6cqw;
+  font-family: 'Roboto Condensed', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 9px;
   font-weight: 800;
-  padding: 0.2cqw 2cqw;
+  padding: 1px 6px;
   border-radius: 2px;
   cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
 }
 
-.fp-strip-serrated {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 5px;
-  background:
-    linear-gradient(135deg, transparent 50%, #161a20 50%) 0 0 / 7px 5px repeat-x,
-    linear-gradient(225deg, transparent 50%, #161a20 50%) 0 0 / 7px 5px repeat-x;
-  opacity: 0.55;
-  pointer-events: none;
+.fp-strip-tear:hover {
+  background: #fee2e2;
+  color: #450a0a;
 }
 
 .fp-therapy-hit {
