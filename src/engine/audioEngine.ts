@@ -20,6 +20,12 @@ export type SoundId =
   | 'check_for_pulse'
   | 'no_pulse_start_cpr'
   | 'push_analyze'
+  // Cloned & EQ-matched LIFEPAK 15 voice prompts (replaces robotic browser TTS!)
+  | 'connect_electrodes'
+  | 'motion_detected'
+  | 'shock_delivered'
+  | 'no_shock_delivered'
+  | 'replace_battery'
   // Supplemental real Stryker CR2 recordings
   | 'cr2_motion_detected'
   | 'cr2_shock_delivered'
@@ -46,6 +52,11 @@ const SOUND_FILES: Record<SoundId, string> = {
   check_for_pulse: './sounds/lifepak/check_for_pulse.mp3',
   no_pulse_start_cpr: './sounds/lifepak/no_pulse_start_cpr.mp3',
   push_analyze: './sounds/lifepak/push_analyze.mp3',
+  connect_electrodes: './sounds/lifepak/connect_electrodes.mp3',
+  motion_detected: './sounds/lifepak/motion_detected.mp3',
+  shock_delivered: './sounds/lifepak/shock_delivered.mp3',
+  no_shock_delivered: './sounds/lifepak/no_shock_delivered.mp3',
+  replace_battery: './sounds/lifepak/replace_battery.mp3',
   cr2_motion_detected: './sounds/extra/motion_detected_stop_motion.wav',
   cr2_shock_delivered: './sounds/extra/shock_delivered.wav',
   cr2_shock_not_delivered: './sounds/extra/shock_not_delivered.wav',
@@ -163,6 +174,7 @@ class LifepakAudioEngine {
       'metronome', 'ventilate', 'ventilate_word',
       'analyzing_now', 'shock_advised', 'push_to_shock', 'no_shock_advised',
       'check_patient', 'check_for_pulse', 'no_pulse_start_cpr', 'push_analyze',
+      'connect_electrodes', 'motion_detected', 'shock_delivered', 'no_shock_delivered', 'replace_battery',
     ];
     core.forEach((id) => void this.loadBuffer(id));
   }
@@ -839,7 +851,7 @@ class LifepakAudioEngine {
       return;
     }
 
-    // Supplemental prompts: either real Stryker CR2 WAVs or US-English Web Speech
+    // Supplemental prompts: either real Stryker CR2 WAVs or our cloned & EQ-matched LIFEPAK 15 MP3s!
     const cr2Map: Partial<Record<typeof prompt, SoundId>> = {
       motion_detected: 'cr2_motion_detected',
       shock_delivered: 'cr2_shock_delivered',
@@ -850,6 +862,18 @@ class LifepakAudioEngine {
 
     if (this.voicePack === 'cr2_real' && cr2Map[prompt]) {
       void this.playExclusiveVoiceSample(cr2Map[prompt]!, 0.92);
+      return;
+    }
+
+    const clonedLp15Map: Partial<Record<typeof prompt, SoundId>> = {
+      connect_electrodes: 'connect_electrodes',
+      motion_detected: 'motion_detected',
+      shock_delivered: 'shock_delivered',
+      no_shock_delivered: 'no_shock_delivered',
+      replace_battery: 'replace_battery',
+    };
+    if (clonedLp15Map[prompt]) {
+      void this.playExclusiveVoiceSample(clonedLp15Map[prompt]!, 0.95);
       return;
     }
 

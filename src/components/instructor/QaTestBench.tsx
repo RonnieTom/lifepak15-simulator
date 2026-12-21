@@ -120,7 +120,7 @@ export const QaTestBench: React.FC<QaTestBenchProps> = ({
               className={`sp-chip ${device.setup.voicePack === 'us_synth' ? 'is-on' : ''}`}
               onClick={() => onChangeVoicePack('us_synth')}
             >
-              US-EN Female Synth
+              {lang === 'zh' ? 'LIFEPAK 15 原音克隆' : 'LIFEPAK 15 Cloned'}
             </button>
             <button
               type="button"
@@ -134,7 +134,7 @@ export const QaTestBench: React.FC<QaTestBenchProps> = ({
             {(['connect_electrodes', 'motion_detected', 'shock_delivered', 'no_shock_delivered', 'replace_battery'] as const).map((p) => (
               <button key={p} type="button" className="qa-snd-btn" onClick={() => audioEngine.playAedPrompt(p)}>
                 <span>▶ {p.replace(/_/g, ' ').toUpperCase()}</span>
-                <small>{device.setup.voicePack === 'cr2_real' ? 'CR2 WAV' : 'US-EN'}</small>
+                <small>{device.setup.voicePack === 'cr2_real' ? 'CR2 WAV' : 'LP15 MP3'}</small>
               </button>
             ))}
           </div>
