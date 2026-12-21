@@ -91,6 +91,7 @@ class LifepakAudioEngine {
   // Metronome scheduler
   private metroTimer: number | null = null;
   private metroVentTimers: number[] = [];
+  private metroVentSource: AudioBufferSourceNode | null = null;
   private metroRunId = 0;
   private metroCount = 0;
   private metroNextTickAt = 0;
@@ -968,10 +969,43 @@ class LifepakAudioEngine {
     this.emitActivity('cpr_vent_tone_wave');
   }
 
+  private stopMetronomeVentVoice() {
+    if (this.metroVentSource) {
+      try {
+        this.metroVentSource.stop();
+      } catch {
+        // ignore
+      }
+      this.metroVentSource = null;
+    }
+  }
+
+  private async playMetronomeVentVoice(id: 'ventilate' | 'ventilate_word', runId: number, gain: number): Promise<void> {
+    this.stopMetronomeVentVoice();
+    const ctx = this.unlock();
+    if (!ctx || !this.masterGain || this.muted || runId !== this.metroRunId) return;
+    const buf = this.buffers.get(id) ?? (await this.loadBuffer(id));
+    if (!buf || runId !== this.metroRunId || this.muted) return;
+    const pts = this.getLoopPoints(id, buf, false);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g);
+    g.connect(this.masterGain);
+    src.onended = () => {
+      if (this.metroVentSource === src) this.metroVentSource = null;
+    };
+    this.metroVentSource = src;
+    src.start(0, pts.trimStart);
+    this.emitActivity(id);
+  }
+
   /**
    * CPR Metronome Engine supporting all 4 official LIFEPAK 15 Age/Airway profiles:
    * - Drift-corrected steady compression "pop/tock" beats (NEVER paused or interrupted)
-   * - Smooth acoustic ventilation tone wave layered cleanly over the beats
+   * - Authentic recorded "3, 2, 1, ventilate... ventilate" (30:2 / 15:2) & "ventilate" (10:1)
+   *   overlaid cleanly on top without ever stopping or disturbing the compression cadence!
    */
   public startMetronome(profile: MetronomeProfile, bpm: 100 | 104 | 110) {
     this.stopMetronome();
@@ -991,19 +1025,12 @@ class LifepakAudioEngine {
 
       if (this.metroCount >= prof.compressions) {
         this.metroCount = 0;
-        // Layer smooth breath tone wave(s) WITHOUT ever stopping or disrupting the pop-pop-pop rhythm
-        const breaths = Math.max(1, prof.breaths);
-        for (let b = 0; b < breaths; b++) {
-          const delayMs = Math.round(b * 1050);
-          if (delayMs === 0) {
-            this.playVentilationToneWave();
-          } else {
-            const tid = window.setTimeout(() => {
-              if (runId !== this.metroRunId) return;
-              this.playVentilationToneWave();
-            }, delayMs);
-            this.metroVentTimers.push(tid);
-          }
+        // Overlay real LIFEPAK "3, 2, 1, ventilate... ventilate" (or "ventilate" for 10:1)
+        // WITHOUT ever pausing, delaying, or interfering with the steady pop-pop-pop rhythm!
+        if (prof.breaths >= 2) {
+          void this.playMetronomeVentVoice('ventilate', runId, 0.82);
+        } else {
+          void this.playMetronomeVentVoice('ventilate_word', runId, 0.72);
         }
       }
 
@@ -1024,6 +1051,7 @@ class LifepakAudioEngine {
     }
     this.metroVentTimers.forEach((id) => clearTimeout(id));
     this.metroVentTimers = [];
+    this.stopMetronomeVentVoice();
     this.metroCount = 0;
   }
 
