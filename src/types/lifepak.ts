@@ -72,14 +72,21 @@ export type OperatingMode = 'monitor' | 'manual' | 'aed' | 'pacer' | 'setup' | '
 export type AedPhase =
   | 'idle'
   | 'connect_electrodes'
+  | 'initial_cpr'
   | 'push_analyze'
   | 'analyzing'
   | 'motion_detected'
+  | 'pre_shock_cpr'
   | 'shock_advised_charging'
   | 'push_to_shock'
+  | 'disarming'
   | 'shock_delivered'
   | 'no_shock_advised'
   | 'cpr';
+
+export type InitialCprMode = 'off' | 'analyze_first' | 'cpr_first';
+export type AutoAnalyzeMode = 'off' | 'after_1st_shock';
+export type PulseCheckMode = 'never' | 'after_second_nsa' | 'after_every_nsa' | 'always';
 
 export type ActiveOverlay =
   | 'none'
@@ -198,10 +205,18 @@ export interface SetupConfig {
   manualDefaultEnergy: number;
   aedEnergyProtocol: [number, number, number];
   cprMaxInitialCpr: boolean;
+  cprMaxInitialCprMode: InitialCprMode;
+  cprMaxInitialCprSec: number;
   cprMaxPreShockCpr: boolean;
+  cprMaxPreShockCprSec: 0 | 15 | 30;
   cprMaxAutoAnalyze: boolean;
+  cprMaxAutoAnalyzeMode: AutoAnalyzeMode;
+  cprMaxStackedShocks: boolean;
+  cprMaxPulseCheck: PulseCheckMode;
   cprMaxMotionDetect: boolean;
+  cpssEnabled: boolean;
   cprIntervalSec: number;
+  cprInterval2Sec: number;
   metronomeBpm: 100 | 104 | 110;
   syncAfterShock: 'async' | 'sync';
   leadColorStandard: LeadColorStandard;
@@ -344,10 +359,24 @@ export interface DeviceState {
   shockFlashTick: number;
   syncHoldActive: boolean;
 
-  // AED
+  // AED / SAS / cprMAX™ / CPSS state
   aedPhase: AedPhase;
   aedTimerSec: number;
   aedCprRemainingSec: number;
+  aedCprKind: 'initial' | 'cpr1' | 'cpr2';
+  aedHasShocked: boolean;
+  aedStackCount: number;
+  aedConsecutiveNsa: number;
+  aedMotionElapsedSec: number;
+  aedMotionBypassed: boolean;
+  aedPromptRepeatSec: number;
+  aedPreShockRemainingSec: number;
+  aedInitialCprDone: boolean;
+  aedDisarmReasonEn: string;
+  aedDisarmReasonZh: string;
+  aedCpssAlert: boolean;
+  cpssConfirmSec: number;
+  cpssManualAnnounced: boolean;
 
   // Pacing
   pacerActive: boolean;

@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { Co2Morphology, DeviceState, PatientState, RhythmId, StemiLocation, UiLanguage } from '../../types/lifepak';
+import {
+  AutoAnalyzeMode,
+  Co2Morphology,
+  DeviceState,
+  InitialCprMode,
+  PatientState,
+  PulseCheckMode,
+  RhythmId,
+  SetupConfig,
+  StemiLocation,
+  UiLanguage,
+} from '../../types/lifepak';
 import { RHYTHM_CATALOG } from '../../engine/constants';
 import { TRANSLATIONS } from '../../i18n/translations';
 
@@ -10,6 +21,7 @@ interface InstructorPanelProps {
   onUpdatePatient: (patch: Partial<PatientState>) => void;
   onUpdateArtifacts: (patch: Partial<PatientState['artifacts']>) => void;
   onUpdateConnections: (patch: Partial<PatientState['connections']>) => void;
+  onUpdateSetup: (patch: Partial<SetupConfig>) => void;
   onInjectDeviceFault: (patch: Partial<Pick<DeviceState, 'serviceFaultCode' | 'printerPaperOut' | 'printerDoorOpen' | 'battery1' | 'battery2' | 'apneaSeconds'>>) => void;
   onApplyPreset: (preset: 'normal' | 'vf_arrest' | 'stemi_ant' | 'svt_unstable' | 'chb' | 'co_toxic' | 'asthma_sharkfin' | 'hypothermia') => void;
 }
@@ -21,6 +33,7 @@ export const InstructorPanel: React.FC<InstructorPanelProps> = ({
   onUpdatePatient,
   onUpdateArtifacts,
   onUpdateConnections,
+  onUpdateSetup,
   onInjectDeviceFault,
   onApplyPreset,
 }) => {
@@ -396,44 +409,222 @@ export const InstructorPanel: React.FC<InstructorPanelProps> = ({
         )}
 
         {tab === 'cpr' && (
-          <div className="sp-section">
-            <div className="sp-sec-lbl">
-              {lang === 'zh' ? '现场复苏干预与药物耦合效应' : 'Resuscitation Interventions & Drug Effects'}
-            </div>
-            <div className="sp-toggle-list">
-              <button
-                type="button"
-                className={`sp-big-toggle ${patient.artifacts.cprCompressions ? 'is-on' : ''}`}
-                onClick={() => {
-                  const next = !patient.artifacts.cprCompressions;
-                  onUpdateArtifacts({ cprCompressions: next });
-                  if (next && !RHYTHM_CATALOG[patient.rhythm].perfusing) {
-                    onUpdatePatient({ etco2: 18, respRate: 10, co2Morphology: 'cpr' });
-                  }
-                }}
-              >
-                {t.cprActiveBtn}: <b>{patient.artifacts.cprCompressions ? 'ACTIVE' : 'OFF'}</b>
-              </button>
+          <>
+            <div className="sp-section">
+              <div className="sp-sec-lbl">
+                {lang === 'zh' ? 'LIFEPAK 15 官方 AED / cprMAX™ 协议配置' : 'Official LIFEPAK 15 AED / cprMAX™ Setup'}
+              </div>
 
-              <button
-                type="button"
-                className={`sp-big-toggle ${patient.epinephrineActive ? 'is-on' : ''}`}
-                onClick={() => onUpdatePatient({ epinephrineActive: !patient.epinephrineActive })}
-              >
-                {lang === 'zh' ? '静脉推注肾上腺素 1mg（提升除颤转复率 +15%）' : 'IV Epinephrine 1mg (+15% Defib Bonus)'}:{' '}
-                <b>{patient.epinephrineActive ? 'ACTIVE' : 'OFF'}</b>
-              </button>
+              <div className="sp-inline-row" style={{ marginTop: 6 }}>
+                <span>{lang === 'zh' ? 'CPR后自动分析' : 'Auto Analyze'}:</span>
+                {(['off', 'after_1st_shock'] as AutoAnalyzeMode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`sp-chip ${device.setup.cprMaxAutoAnalyzeMode === m ? 'is-on' : ''}`}
+                    onClick={() => onUpdateSetup({ cprMaxAutoAnalyzeMode: m, cprMaxAutoAnalyze: m === 'after_1st_shock' })}
+                  >
+                    {m === 'off' ? (lang === 'zh' ? '关闭(手动按)' : 'OFF') : lang === 'zh' ? '首击后自动' : 'AFTER 1ST'}
+                  </button>
+                ))}
+              </div>
 
-              <button
-                type="button"
-                className={`sp-big-toggle ${patient.amiodaroneActive ? 'is-on' : ''}`}
-                onClick={() => onUpdatePatient({ amiodaroneActive: !patient.amiodaroneActive })}
-              >
-                {lang === 'zh' ? '静脉推注胺碘酮 300mg（提升难治 VF 转复率 +14%）' : 'IV Amiodarone 300mg (+14% Defib Bonus)'}:{' '}
-                <b>{patient.amiodaroneActive ? 'ACTIVE' : 'OFF'}</b>
-              </button>
+              <div className="sp-inline-row" style={{ marginTop: 6 }}>
+                <span>{lang === 'zh' ? '初始 CPR' : 'Initial CPR'}:</span>
+                {(['off', 'analyze_first', 'cpr_first'] as InitialCprMode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`sp-chip ${device.setup.cprMaxInitialCprMode === m ? 'is-on' : ''}`}
+                    onClick={() => onUpdateSetup({ cprMaxInitialCprMode: m, cprMaxInitialCpr: m === 'cpr_first' })}
+                  >
+                    {m === 'off'
+                      ? lang === 'zh'
+                        ? '关闭'
+                        : 'OFF'
+                      : m === 'analyze_first'
+                      ? lang === 'zh'
+                        ? '先分析'
+                        : 'ANALYZE'
+                      : lang === 'zh'
+                      ? '先CPR'
+                      : 'CPR 1ST'}
+                  </button>
+                ))}
+              </div>
+
+              <div className="sp-inline-row" style={{ marginTop: 6 }}>
+                <span>{lang === 'zh' ? '边充电边按压' : 'Pre-Shock CPR'}:</span>
+                {([0, 15, 30] as const).map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    className={`sp-chip ${device.setup.cprMaxPreShockCprSec === sec ? 'is-on' : ''}`}
+                    onClick={() => onUpdateSetup({ cprMaxPreShockCprSec: sec, cprMaxPreShockCpr: sec > 0 })}
+                  >
+                    {sec === 0 ? (lang === 'zh' ? '关闭' : 'OFF') : `${sec}s`}
+                  </button>
+                ))}
+              </div>
+
+              <div className="sp-inline-row" style={{ marginTop: 6 }}>
+                <span>{lang === 'zh' ? '连续电击' : 'Stacked Shocks'}:</span>
+                <button
+                  type="button"
+                  className={`sp-chip ${!device.setup.cprMaxStackedShocks ? 'is-on' : ''}`}
+                  onClick={() => onUpdateSetup({ cprMaxStackedShocks: false })}
+                >
+                  {lang === 'zh' ? '1次+CPR (AHA)' : 'OFF (1 Shock)'}
+                </button>
+                <button
+                  type="button"
+                  className={`sp-chip ${device.setup.cprMaxStackedShocks ? 'is-on' : ''}`}
+                  onClick={() => onUpdateSetup({ cprMaxStackedShocks: true })}
+                >
+                  {lang === 'zh' ? '3连击模式' : 'ON (3-Stack)'}
+                </button>
+              </div>
+
+              <div className="sp-inline-row" style={{ marginTop: 6 }}>
+                <span>{lang === 'zh' ? '脉搏检查' : 'Pulse Check'}:</span>
+                {(['never', 'after_every_nsa', 'after_second_nsa', 'always'] as PulseCheckMode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`sp-chip ${device.setup.cprMaxPulseCheck === m ? 'is-on' : ''}`}
+                    onClick={() => onUpdateSetup({ cprMaxPulseCheck: m })}
+                  >
+                    {m === 'never'
+                      ? lang === 'zh'
+                        ? '从不'
+                        : 'NEVER'
+                      : m === 'after_every_nsa'
+                      ? lang === 'zh'
+                        ? '每次NSA'
+                        : 'EVERY NSA'
+                      : m === 'after_second_nsa'
+                      ? lang === 'zh'
+                        ? '2次NSA'
+                        : '2ND NSA'
+                      : lang === 'zh'
+                      ? '总是'
+                      : 'ALWAYS'}
+                  </button>
+                ))}
+              </div>
+
+              <div className="sp-inline-row" style={{ marginTop: 6 }}>
+                <span>{lang === 'zh' ? 'CPR 时长' : 'CPR Timer'}:</span>
+                {[15, 30, 60, 120].map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    className={`sp-chip ${device.setup.cprIntervalSec === sec ? 'is-on' : ''}`}
+                    onClick={() => onUpdateSetup({ cprIntervalSec: sec, cprInterval2Sec: sec, cprMaxInitialCprSec: sec })}
+                  >
+                    {sec === 120 ? '2:00' : `${sec}s`}
+                  </button>
+                ))}
+              </div>
+
+              <div className="sp-inline-row" style={{ marginTop: 6 }}>
+                <span>{lang === 'zh' ? 'CPSS 后台监测' : 'CPSS Watch'}:</span>
+                <button
+                  type="button"
+                  className={`sp-chip ${device.setup.cpssEnabled ? 'is-on' : ''}`}
+                  onClick={() => onUpdateSetup({ cpssEnabled: !device.setup.cpssEnabled })}
+                >
+                  {device.setup.cpssEnabled ? (lang === 'zh' ? '开启 (自动侦测VF)' : 'ON') : lang === 'zh' ? '关闭' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  className={`sp-chip ${device.setup.cprMaxMotionDetect ? 'is-on' : ''}`}
+                  onClick={() => onUpdateSetup({ cprMaxMotionDetect: !device.setup.cprMaxMotionDetect })}
+                >
+                  {lang === 'zh' ? `移动检测 ${device.setup.cprMaxMotionDetect ? 'ON' : 'OFF'}` : `Motion ${device.setup.cprMaxMotionDetect ? 'ON' : 'OFF'}`}
+                </button>
+              </div>
             </div>
-          </div>
+
+            <div className="sp-section">
+              <div className="sp-sec-lbl">
+                {lang === 'zh' ? '中途动态事件测试（实测 AED 计划变更）' : 'Mid-AED Dynamic Event Triggers'}
+              </div>
+              <div className="sp-preset-grid">
+                <button type="button" className="is-red" onClick={() => onApplyPreset('vf_arrest')}>
+                  {lang === 'zh' ? '突发室颤 (触发 CPSS)' : 'Sudden VF (CPSS)'}
+                </button>
+                <button type="button" onClick={() => onApplyPreset('normal')}>
+                  {lang === 'zh' ? '自发转复窦性 (自动泄放)' : 'Spontaneous ROSC'}
+                </button>
+                <button
+                  type="button"
+                  className="is-amber"
+                  onClick={() => onUpdateConnections({ padsOnChest: !patient.connections.padsOnChest })}
+                >
+                  {patient.connections.padsOnChest
+                    ? lang === 'zh'
+                      ? '模拟电极片中途脱落'
+                      : 'Peel Pads Off'
+                    : lang === 'zh'
+                    ? '重新贴合电极片'
+                    : 'Re-Attach Pads'}
+                </button>
+                <button
+                  type="button"
+                  className="is-amber"
+                  onClick={() => onUpdateArtifacts({ patientMotion: !patient.artifacts.patientMotion })}
+                >
+                  {patient.artifacts.patientMotion
+                    ? lang === 'zh'
+                      ? '停止移动干扰'
+                      : 'Stop Motion'
+                    : lang === 'zh'
+                    ? '注入移动干扰 (≤10s)'
+                    : 'Inject Motion'}
+                </button>
+              </div>
+            </div>
+
+            <div className="sp-section">
+              <div className="sp-sec-lbl">
+                {lang === 'zh' ? '现场复苏干预与药物耦合效应' : 'Resuscitation Interventions & Drug Effects'}
+              </div>
+              <div className="sp-toggle-list">
+                <button
+                  type="button"
+                  className={`sp-big-toggle ${patient.artifacts.cprCompressions ? 'is-on' : ''}`}
+                  onClick={() => {
+                    const next = !patient.artifacts.cprCompressions;
+                    onUpdateArtifacts({ cprCompressions: next });
+                    if (next && !RHYTHM_CATALOG[patient.rhythm].perfusing) {
+                      onUpdatePatient({ etco2: 18, respRate: 10, co2Morphology: 'cpr' });
+                    }
+                  }}
+                >
+                  {t.cprActiveBtn}: <b>{patient.artifacts.cprCompressions ? 'ACTIVE' : 'OFF'}</b>
+                </button>
+
+                <button
+                  type="button"
+                  className={`sp-big-toggle ${patient.epinephrineActive ? 'is-on' : ''}`}
+                  onClick={() => onUpdatePatient({ epinephrineActive: !patient.epinephrineActive })}
+                >
+                  {lang === 'zh' ? '静脉推注肾上腺素 1mg（提升除颤转复率 +15%）' : 'IV Epinephrine 1mg (+15% Defib Bonus)'}:{' '}
+                  <b>{patient.epinephrineActive ? 'ACTIVE' : 'OFF'}</b>
+                </button>
+
+                <button
+                  type="button"
+                  className={`sp-big-toggle ${patient.amiodaroneActive ? 'is-on' : ''}`}
+                  onClick={() => onUpdatePatient({ amiodaroneActive: !patient.amiodaroneActive })}
+                >
+                  {lang === 'zh' ? '静脉推注胺碘酮 300mg（提升难治 VF 转复率 +14%）' : 'IV Amiodarone 300mg (+14% Defib Bonus)'}:{' '}
+                  <b>{patient.amiodaroneActive ? 'ACTIVE' : 'OFF'}</b>
+                </button>
+              </div>
+            </div>
+          </>
         )}
 
         {tab === 'faults' && (

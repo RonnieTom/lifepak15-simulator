@@ -583,35 +583,38 @@ class LifepakAudioEngine {
     if (!ctx || !this.masterGain || this.muted) return;
     const now = ctx.currentTime;
 
+    // Realistic medical diaphragm NIBP air pump (fundamental + 2nd harmonic + subtle air flow)
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(92, now);
+    osc.frequency.setValueAtTime(118, now);
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(260, now);
+    lp.frequency.setValueAtTime(310, now);
+    lp.Q.value = 1.6;
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.11, now + 0.25);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.16);
 
     osc.connect(lp);
     lp.connect(g);
     g.connect(this.masterGain);
     osc.start(now);
 
-    // Soft air hiss
+    // Soft internal air-pump airflow texture
     const nBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = nBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.25;
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.22;
     const ns = ctx.createBufferSource();
     ns.buffer = nBuf;
     ns.loop = true;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'bandpass';
-    hp.frequency.value = 850;
-    ns.connect(hp);
-    hp.connect(g);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 620;
+    bp.Q.value = 1.2;
+    ns.connect(bp);
+    bp.connect(g);
     ns.start(now);
 
     this.nibpOsc = osc;
@@ -620,45 +623,112 @@ class LifepakAudioEngine {
     this.emitActivity('nibp_pump');
   }
 
+  /** Modulate pump motor pitch slightly lower under higher cuff back-pressure (15 -> 200 mmHg) */
+  public updateNibpPumpPressure(cuffMmHg: number) {
+    if (!this.nibpOsc || !this.ctx) return;
+    const load = Math.max(0, Math.min(1, cuffMmHg / 200));
+    const freq = 122 - load * 26; // motor labors gently as cuff tightens
+    this.nibpOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.08);
+  }
+
+  /** Stepwise oscillometric solenoid bleed valve (subtle micro-click + short soft air release) */
   public playNibpValveStep() {
     const ctx = this.unlock();
     if (!ctx || !this.masterGain || this.muted) return;
     const now = ctx.currentTime;
-    const nBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.055), ctx.sampleRate);
+
+    // Tiny mechanical solenoid tick
+    const click = ctx.createOscillator();
+    const cg = ctx.createGain();
+    click.type = 'triangle';
+    click.frequency.setValueAtTime(520, now);
+    click.frequency.exponentialRampToValueAtTime(170, now + 0.018);
+    cg.gain.setValueAtTime(0.055, now);
+    cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+    click.connect(cg);
+    cg.connect(this.masterGain);
+    click.start(now);
+    click.stop(now + 0.025);
+
+    // Brief soft stepwise air bleed puff (~95ms)
+    const len = Math.floor(ctx.sampleRate * 0.095);
+    const nBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = nBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.02));
+    for (let i = 0; i < len; i++) {
+      const u = i / len;
+      const env = Math.sin(Math.min(1, u * 5) * (Math.PI / 2)) * Math.exp(-u * 3.4);
+      d[i] = (Math.random() * 2 - 1) * env;
+    }
     const ns = ctx.createBufferSource();
     ns.buffer = nBuf;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.value = 2200;
+    bp.frequency.value = 1850;
+    bp.Q.value = 1.1;
     const g = ctx.createGain();
-    g.gain.value = 0.14;
+    g.gain.value = 0.075;
     ns.connect(bp);
     bp.connect(g);
     g.connect(this.masterGain);
     ns.start(now);
   }
 
+  /** Final rapid cuff exhaust dump hiss when NIBP measurement finishes or cancels */
+  public playNibpFinalDeflate() {
+    const ctx = this.unlock();
+    if (!ctx || !this.masterGain || this.muted) return;
+    const now = ctx.currentTime;
+    const dur = 0.58;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const nBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = nBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const u = i / len;
+      const attack = Math.min(1, u / 0.06);
+      const decay = Math.exp(-u * 3.6);
+      d[i] = (Math.random() * 2 - 1) * attack * decay;
+    }
+    const ns = ctx.createBufferSource();
+    ns.buffer = nBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2400, now);
+    bp.frequency.exponentialRampToValueAtTime(950, now + dur);
+    bp.Q.value = 0.85;
+    const g = ctx.createGain();
+    g.gain.value = 0.16;
+    ns.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    ns.start(now);
+    this.emitActivity('nibp_deflate');
+  }
+
   public stopNibpPump() {
-    if (this.nibpGain && this.ctx) {
+    // Capture local refs BEFORE clearing fields so a newly started pump is NEVER killed by the 80ms fade timer!
+    const oldOsc = this.nibpOsc;
+    const oldNoise = this.nibpNoise;
+    const oldGain = this.nibpGain;
+    this.nibpOsc = null;
+    this.nibpNoise = null;
+    this.nibpGain = null;
+
+    if (!oldOsc && !oldNoise && !oldGain) return;
+    if (oldGain && this.ctx) {
       try {
-        this.nibpGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.04);
+        oldGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.03);
       } catch {
         // ignore
       }
     }
     setTimeout(() => {
       try {
-        this.nibpOsc?.stop();
-        this.nibpNoise?.stop();
+        oldOsc?.stop();
+        oldNoise?.stop();
       } catch {
         // ignore
       }
-      this.nibpOsc = null;
-      this.nibpNoise = null;
-      this.nibpGain = null;
-    }, 80);
+    }, 90);
   }
 
   /** 100mm thermal strip chart printer stepper feed motor sound */

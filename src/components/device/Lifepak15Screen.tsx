@@ -199,7 +199,11 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
     device.overlay === 'user_test' ||
     device.overlay === 'twelve_lead_acquiring' ||
     (device.mode === 'aed' &&
-      (device.aedPhase === 'analyzing' || device.aedPhase === 'shock_advised_charging'));
+      (device.aedPhase === 'analyzing' ||
+        device.aedPhase === 'shock_advised_charging' ||
+        device.aedPhase === 'pre_shock_cpr' ||
+        device.aedPhase === 'disarming' ||
+        device.aedPhase === 'shock_delivered'));
 
   const showMenuModal = !hasBlockingDefibOrTest && Boolean(menuSpec);
 
@@ -208,12 +212,24 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
     !showMenuModal &&
     device.mode === 'aed' &&
     (device.aedPhase === 'connect_electrodes' ||
+      device.aedPhase === 'initial_cpr' ||
       device.aedPhase === 'motion_detected' ||
       device.aedPhase === 'no_shock_advised' ||
       device.aedPhase === 'cpr' ||
       device.aedPhase === 'push_analyze');
 
   const showProgressBox = hasBlockingDefibOrTest || showAedPassiveModal;
+
+  const isPreShockCprView = device.mode === 'aed' && device.aedPhase === 'pre_shock_cpr';
+  const isChargedArmedView = device.defibState === 'charged' && !isPreShockCprView;
+  const isChargingBarView = device.defibState === 'charging' && !isPreShockCprView;
+
+  // CPSS background surveillance active badge (official manual: OFF during active analysis or CPR!)
+  const cpssActiveNow =
+    device.setup.cpssEnabled &&
+    device.defibState === 'idle' &&
+    ((device.mode === 'aed' && device.aedPhase === 'push_analyze') ||
+      (device.mode === 'manual' && device.vfVtAlarmEnabled));
 
   const currentChargedJ = Math.round((device.energyJoules * device.chargeProgress) / 100);
   const bottomNotice = device.eventToast
@@ -249,6 +265,7 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
         <div className="lp-tb-right-seg">
           <div className="lp-rtop-badges">
             {device.syncEnabled && <span className="lp-rtop-tag">SYNC</span>}
+            {cpssActiveNow && <span className="lp-rtop-tag">CPSS</span>}
             {device.pacerActive && (
               <span className="lp-rtop-tag">
                 {device.pacerPaused
@@ -593,9 +610,27 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
               : 'Manual mode'}
           </div>
           <div
-            className={`lp-lp15-box-bd ${device.defibState === 'charged' ? 'is-armed-view' : 'is-progress'}`}
+            className={`lp-lp15-box-bd ${isChargedArmedView ? 'is-armed-view' : 'is-progress'}`}
           >
-            {device.defibState === 'charging' && (
+            {isPreShockCprView && (
+              <div className="lp-aed-cpr-hero">
+                <div className="lp-aed-cpr-lbl">
+                  {zh ? '建议电击 · 边充电边按压 (Pre-Shock CPR)' : 'Shock Advised · Pre-Shock CPR'}
+                </div>
+                <div className="lp-aed-cpr-clock">{formatElapsed(device.aedPreShockRemainingSec).slice(3)}</div>
+                <div className="lp-prog-line" style={{ width: '92%' }}>
+                  <div className="lp-prog-track">
+                    <div className="lp-prog-fill" style={{ width: `${device.chargeProgress}%` }} />
+                  </div>
+                  <span className="lp-prog-j">{currentChargedJ} J</span>
+                </div>
+                <div className="lp-prog-foot">
+                  {zh ? '倒计时归零后清场电击 · 按滚轮取消' : 'Clear patient when timer ends · Dial to cancel'}
+                </div>
+              </div>
+            )}
+
+            {isChargingBarView && (
               <>
                 <div className="lp-prog-title">
                   {zh
@@ -614,7 +649,7 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
               </>
             )}
 
-            {device.defibState === 'charged' && (
+            {isChargedArmedView && (
               /* 1:1 EXACT MATCH TO REAL LIFEPAK 15 / QUBE15 ARMED SCREEN (NO FLASHING!) */
               <>
                 <div className="lp-armed-top">
@@ -648,7 +683,9 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
                 </div>
 
                 <div className="lp-prog-foot">
-                  {zh ? '按压滚轮取消' : 'Press speed dial to cancel'}
+                  {zh
+                    ? `按压滚轮取消 · ${device.chargedRemainingSec}s 后自动泄放`
+                    : `Press speed dial to cancel · Auto-disarm ${device.chargedRemainingSec}s`}
                 </div>
               </>
             )}
@@ -691,43 +728,96 @@ export const Lifepak15Screen: React.FC<Lifepak15ScreenProps> = ({
             )}
 
             {device.defibState === 'idle' &&
+              !isPreShockCprView &&
               device.overlay !== 'user_test' &&
               device.overlay !== 'twelve_lead_acquiring' &&
               device.mode === 'aed' && (
               <>
-                {device.aedPhase === 'cpr' ? (
+                {device.aedPhase === 'cpr' || device.aedPhase === 'initial_cpr' ? (
                   <div className="lp-aed-cpr-hero">
-                    <div className="lp-aed-cpr-lbl">{zh ? '开始心肺复苏 (Start CPR)' : 'Start CPR'}</div>
+                    <div className="lp-aed-cpr-lbl">
+                      {device.aedPhase === 'initial_cpr'
+                        ? zh
+                          ? '初始心肺复苏 (Initial CPR)'
+                          : 'Initial CPR'
+                        : zh
+                        ? `开始心肺复苏 (${device.aedCprKind === 'cpr1' ? 'CPR 1' : 'CPR 2'})`
+                        : `Start CPR (${device.aedCprKind === 'cpr1' ? 'CPR 1' : 'CPR 2'})`}
+                    </div>
                     <div className="lp-aed-cpr-clock">{formatElapsed(device.aedCprRemainingSec).slice(3)}</div>
                     <div className="lp-prog-foot">
-                      {zh ? '按主页键 (HOME) 退出 AED · 按 CPR 调比例' : 'Press HOME to exit AED · CPR for options'}
+                      {device.aedPhase !== 'initial_cpr' &&
+                      device.setup.cprMaxAutoAnalyzeMode === 'after_1st_shock' &&
+                      device.aedHasShocked
+                        ? zh
+                          ? '倒计时结束后自动重新分析 · 按 HOME 退出'
+                          : 'Auto-Analyze at 00:00 · Press HOME to exit'
+                        : zh
+                        ? '倒计时结束后按 ANALYZE · 按 HOME 退出'
+                        : 'Push ANALYZE at 00:00 · Press HOME to exit'}
                     </div>
                   </div>
                 ) : (
                   <>
                     <div className="lp-prog-title">
-                      {device.aedPhase === 'connect_electrodes' && (zh ? '请连接除颤电极片' : 'Connect Electrodes')}
-                      {device.aedPhase === 'analyzing' && (zh ? '正在分析心律 — 请保持远离' : 'Analyzing Now — Stand Clear')}
-                      {device.aedPhase === 'motion_detected' && (zh ? '检测到移动 — 请停止移动!' : 'Motion Detected — Stop Motion!')}
-                      {device.aedPhase === 'shock_advised_charging' && (zh ? '建议电击 — 正在准备充电...' : 'Shock Advised — Preparing Charge...')}
+                      {device.aedPhase === 'connect_electrodes' &&
+                        (zh ? '请连接 QUIK-COMBO 除颤电极片' : 'Connect QUIK-COMBO Electrodes')}
+                      {device.aedPhase === 'analyzing' &&
+                        (zh ? '正在分析心律 — 请保持远离' : 'Analyzing Now — Stand Clear')}
+                      {device.aedPhase === 'motion_detected' &&
+                        (zh
+                          ? `检测到移动 — 请停止移动 (${Math.max(0, 10 - device.aedMotionElapsedSec)}s)`
+                          : `Motion Detected — Stop Motion (${Math.max(0, 10 - device.aedMotionElapsedSec)}s)`)}
+                      {device.aedPhase === 'shock_advised_charging' &&
+                        (zh ? '建议电击 — 正在准备充电...' : 'Shock Advised — Preparing Charge...')}
+                      {device.aedPhase === 'shock_delivered' &&
+                        (zh
+                          ? `电击已完成 (连续电击 ${device.aedStackCount}/3)`
+                          : `Shock Delivered (Stack ${device.aedStackCount}/3)`)}
+                      {device.aedPhase === 'disarming' &&
+                        (zh
+                          ? device.aedDisarmReasonZh || '正在内部安全泄放...'
+                          : device.aedDisarmReasonEn || 'DISARMING — NO SHOCK DELIVERED')}
                       {device.aedPhase === 'no_shock_advised' && (zh ? '不建议电击' : 'No Shock Advised')}
-                      {device.aedPhase === 'push_analyze' && (zh ? '请按 ANALYZE 键重新分析' : 'Push ANALYZE to Re-Analyze')}
+                      {device.aedPhase === 'push_analyze' &&
+                        (device.aedCpssAlert
+                          ? zh
+                            ? 'CPSS 告警：检查患者！无脉搏请按 ANALYZE'
+                            : 'CHECK PATIENT — IF NO PULSE, PUSH ANALYZE'
+                          : zh
+                          ? '请按 ANALYZE 键开始心律分析'
+                          : 'Push ANALYZE to Evaluate Rhythm')}
                     </div>
                     {device.aedPhase === 'analyzing' && (
                       <div className="lp-prog-line">
                         <div className="lp-prog-track">
                           <div
                             className="lp-prog-fill"
-                            style={{ width: `${Math.min(100, ((5 - device.aedTimerSec) / 5) * 100)}%` }}
+                            style={{ width: `${Math.min(100, ((6 - device.aedTimerSec) / 6) * 100)}%` }}
                           />
                         </div>
                         <span className="lp-prog-j">{device.aedTimerSec}s</span>
                       </div>
                     )}
+                    {device.aedPhase === 'motion_detected' && (
+                      <div className="lp-prog-line">
+                        <div className="lp-prog-track">
+                          <div
+                            className="lp-prog-fill"
+                            style={{ width: `${Math.min(100, (device.aedMotionElapsedSec / 10) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="lp-prog-j">{Math.max(0, 10 - device.aedMotionElapsedSec)}s</span>
+                      </div>
+                    )}
                     <div className="lp-prog-foot">
                       {zh
-                        ? `已电击：${device.shockCount} 次 · 按主页键 (HOME) 或能量键退出 AED`
-                        : `Shocks: ${device.shockCount} · Press HOME or ENERGY to exit AED`}
+                        ? `已电击：${device.shockCount} 次 · ${
+                            device.setup.cprMaxAutoAnalyzeMode === 'after_1st_shock' ? '首击后自动分析' : '手动按 ANALYZE'
+                          } · HOME 退出`
+                        : `Shocks: ${device.shockCount} · ${
+                            device.setup.cprMaxAutoAnalyzeMode === 'after_1st_shock' ? 'Auto-Analyze ON' : 'Push Analyze'
+                          } · HOME exits`}
                     </div>
                   </>
                 )}

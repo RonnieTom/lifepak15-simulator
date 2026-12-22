@@ -570,7 +570,7 @@ export function buildActiveMenuSpec(
 
     case 'setup':
       return {
-        title: zh ? '系统设置 (Setup)' : 'Setup Mode',
+        title: zh ? '系统设置 (Setup · cprMAX™)' : 'Setup Mode (cprMAX™)',
         rows: [
           {
             id: 'startup',
@@ -581,6 +581,142 @@ export function buildActiveMenuSpec(
             options: [
               { value: 'manual', label: zh ? '手动模式 (Manual)' : 'Manual' },
               { value: 'aed', label: zh ? 'AED 自动模式' : 'AED' },
+            ],
+          },
+          {
+            id: 'auto_analyze',
+            label: zh ? 'AED 自动分析' : 'Auto Analyze',
+            value:
+              device.setup.cprMaxAutoAnalyzeMode === 'after_1st_shock'
+                ? zh
+                  ? '首击后自动'
+                  : 'AFTER 1ST'
+                : zh
+                ? '关闭 (手动按)'
+                : 'OFF',
+            hasArrow: true,
+            selectedOptionValue: device.setup.cprMaxAutoAnalyzeMode,
+            options: [
+              { value: 'off', label: zh ? '关闭 (每次按 ANALYZE)' : 'OFF (Push Analyze)' },
+              { value: 'after_1st_shock', label: zh ? '首次电击后自动分析' : 'After 1st Shock' },
+            ],
+          },
+          {
+            id: 'initial_cpr',
+            label: zh ? '初始 CPR 策略' : 'Initial CPR',
+            value:
+              device.setup.cprMaxInitialCprMode === 'cpr_first'
+                ? zh
+                  ? '先做 CPR'
+                  : 'CPR FIRST'
+                : device.setup.cprMaxInitialCprMode === 'analyze_first'
+                ? zh
+                  ? '先分析心律'
+                  : 'ANALYZE 1ST'
+                : zh
+                ? '关闭'
+                : 'OFF',
+            hasArrow: true,
+            selectedOptionValue: device.setup.cprMaxInitialCprMode,
+            options: [
+              { value: 'off', label: zh ? '关闭 (OFF)' : 'OFF' },
+              { value: 'analyze_first', label: zh ? '先分析 (Analyze First)' : 'Analyze First' },
+              { value: 'cpr_first', label: zh ? '先 CPR (CPR First)' : 'CPR First' },
+            ],
+          },
+          {
+            id: 'preshock_cpr',
+            label: zh ? '电击前充电 CPR' : 'Pre-Shock CPR',
+            value: device.setup.cprMaxPreShockCprSec === 0 ? (zh ? '关闭' : 'OFF') : `${device.setup.cprMaxPreShockCprSec} s`,
+            hasArrow: true,
+            selectedOptionValue: String(device.setup.cprMaxPreShockCprSec),
+            options: [
+              { value: '0', label: zh ? '关闭 (OFF)' : 'OFF' },
+              { value: '15', label: zh ? '15 秒 (边充电边按压)' : '15 sec' },
+              { value: '30', label: zh ? '30 秒 (边充电边按压)' : '30 sec' },
+            ],
+          },
+          {
+            id: 'stacked_shocks',
+            label: zh ? '连续电击协议' : 'Stacked Shocks',
+            value: device.setup.cprMaxStackedShocks ? (zh ? '开启 (3连击)' : 'ON (3)') : zh ? '关闭 (1次+CPR)' : 'OFF (1)',
+            hasArrow: true,
+            selectedOptionValue: device.setup.cprMaxStackedShocks ? 'on' : 'off',
+            options: [
+              { value: 'off', label: zh ? '关闭 (AHA 单次电击)' : 'OFF (1 Shock → CPR)' },
+              { value: 'on', label: zh ? '开启 (最多 3 次连击)' : 'ON (3-Shock Stack)' },
+            ],
+          },
+          {
+            id: 'pulse_check',
+            label: zh ? '脉搏检查语音' : 'Pulse Check',
+            value:
+              device.setup.cprMaxPulseCheck === 'never'
+                ? zh
+                  ? '从不'
+                  : 'NEVER'
+                : device.setup.cprMaxPulseCheck === 'after_second_nsa'
+                ? zh
+                  ? '第2次NSA后'
+                  : '2ND NSA'
+                : device.setup.cprMaxPulseCheck === 'always'
+                ? zh
+                  ? '总是'
+                  : 'ALWAYS'
+                : zh
+                ? '每次NSA后'
+                : 'EVERY NSA',
+            hasArrow: true,
+            selectedOptionValue: device.setup.cprMaxPulseCheck,
+            options: [
+              { value: 'never', label: zh ? '从不 (AHA 默认)' : 'Never' },
+              { value: 'after_every_nsa', label: zh ? '每次不建议电击后' : 'After Every NSA' },
+              { value: 'after_second_nsa', label: zh ? '连续第2次NSA后' : 'After 2nd NSA' },
+              { value: 'always', label: zh ? '总是 (电击与NSA后)' : 'Always' },
+            ],
+          },
+          {
+            id: 'cpr_time1',
+            label: zh ? 'CPR 倒计时 (Time 1)' : 'CPR Time 1',
+            value: `${device.setup.cprIntervalSec} s`,
+            hasArrow: true,
+            selectedOptionValue: String(device.setup.cprIntervalSec),
+            options: [15, 30, 60, 90, 120, 180].map((s) => ({
+              value: String(s),
+              label: s === 120 ? (zh ? '120 秒 (2 分钟标准)' : '120 sec (2 min)') : `${s} s`,
+            })),
+          },
+          {
+            id: 'cpr_time2',
+            label: zh ? 'NSA 后 CPR (Time 2)' : 'CPR Time 2',
+            value: `${device.setup.cprInterval2Sec} s`,
+            hasArrow: true,
+            selectedOptionValue: String(device.setup.cprInterval2Sec),
+            options: [15, 30, 60, 90, 120, 180].map((s) => ({
+              value: String(s),
+              label: s === 120 ? (zh ? '120 秒 (2 分钟标准)' : '120 sec (2 min)') : `${s} s`,
+            })),
+          },
+          {
+            id: 'cpss_toggle',
+            label: zh ? 'CPSS 持续骤停监测' : 'CPSS Surveillance',
+            value: device.setup.cpssEnabled ? (zh ? '开启' : 'ON') : zh ? '关闭' : 'OFF',
+            hasArrow: true,
+            selectedOptionValue: device.setup.cpssEnabled ? 'on' : 'off',
+            options: [
+              { value: 'on', label: zh ? '开启 (自动侦测 VF/VT)' : 'ON (Background VF/VT)' },
+              { value: 'off', label: zh ? '关闭 (OFF)' : 'OFF' },
+            ],
+          },
+          {
+            id: 'motion',
+            label: zh ? 'cprMAX 移动检测' : 'cprMAX Motion Detect',
+            value: device.setup.cprMaxMotionDetect ? (zh ? '开启 (≤10s)' : 'ON (≤10s)') : zh ? '关闭' : 'OFF',
+            hasArrow: true,
+            selectedOptionValue: device.setup.cprMaxMotionDetect ? 'on' : 'off',
+            options: [
+              { value: 'on', label: zh ? '开启 (最多暂停 10 秒)' : 'ON (Max 10s Pause)' },
+              { value: 'off', label: zh ? '关闭 (OFF)' : 'OFF' },
             ],
           },
           {
@@ -646,17 +782,6 @@ export function buildActiveMenuSpec(
             hasArrow: true,
             selectedOptionValue: String(device.setup.metronomeBpm),
             options: [100, 104, 110].map((b) => ({ value: String(b), label: `${b} BPM` })),
-          },
-          {
-            id: 'motion',
-            label: zh ? 'cprMAX 移动检测' : 'cprMAX Motion Detect',
-            value: device.setup.cprMaxMotionDetect ? (zh ? '开启' : 'ON') : zh ? '关闭' : 'OFF',
-            hasArrow: true,
-            selectedOptionValue: device.setup.cprMaxMotionDetect ? 'on' : 'off',
-            options: [
-              { value: 'on', label: zh ? '开启' : 'ON' },
-              { value: 'off', label: zh ? '关闭' : 'OFF' },
-            ],
           },
           {
             id: 'qrs_tone',

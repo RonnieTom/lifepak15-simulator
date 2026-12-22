@@ -143,6 +143,20 @@ export function createInitialDevice(setupOverride?: SetupConfig): DeviceState {
     aedPhase: 'idle',
     aedTimerSec: 0,
     aedCprRemainingSec: setup.cprIntervalSec,
+    aedCprKind: 'cpr1',
+    aedHasShocked: false,
+    aedStackCount: 0,
+    aedConsecutiveNsa: 0,
+    aedMotionElapsedSec: 0,
+    aedMotionBypassed: false,
+    aedPromptRepeatSec: 0,
+    aedPreShockRemainingSec: 0,
+    aedInitialCprDone: false,
+    aedDisarmReasonEn: '',
+    aedDisarmReasonZh: '',
+    aedCpssAlert: false,
+    cpssConfirmSec: 0,
+    cpssManualAnnounced: false,
 
     pacerActive: false,
     pacerMode: 'demand',
@@ -230,6 +244,29 @@ export function hasTherapyContact(patient: PatientState): { ok: boolean; reasonE
   }
   if (patient.impedance < 10 || patient.impedance > 300) {
     return { ok: false, reasonEn: 'CHECK ELECTRODE CONTACT', reasonZh: '阻抗异常 — 请检查电极接触' };
+  }
+  return { ok: true, reasonEn: 'OK', reasonZh: '正常' };
+}
+
+/**
+ * Official LIFEPAK 15 Shock Advisory System (SAS) contact validator:
+ * SAS analysis strictly requires QUIK-COMBO therapy electrodes (or 50Ω test load),
+ * NOT handheld hard paddles or internal paddles.
+ */
+export function hasAedElectrodeContact(patient: PatientState): { ok: boolean; reasonEn: string; reasonZh: string } {
+  const { therapyAccessory, padsOnChest } = patient.connections;
+  if (therapyAccessory === 'hard_paddles' || therapyAccessory === 'internal_paddles') {
+    return {
+      ok: false,
+      reasonEn: 'CONNECT QUIK-COMBO ELECTRODES (AED)',
+      reasonZh: 'AED 需使用 QUIK-COMBO 电极片（不能用硬板/心内板）',
+    };
+  }
+  if (therapyAccessory === 'none' || (!padsOnChest && therapyAccessory !== 'test_load')) {
+    return { ok: false, reasonEn: 'CONNECT ELECTRODES', reasonZh: '请连接并贴合 QUIK-COMBO 电极片' };
+  }
+  if (therapyAccessory !== 'test_load' && (patient.impedance < 10 || patient.impedance > 300)) {
+    return { ok: false, reasonEn: 'CONNECT ELECTRODES (IMPEDANCE FAULT)', reasonZh: '阻抗异常 — 请检查电极片贴合' };
   }
   return { ok: true, reasonEn: 'OK', reasonZh: '正常' };
 }

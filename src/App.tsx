@@ -2,14 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActiveOverlay,
   AppMode,
+  AutoAnalyzeMode,
   ChannelSource,
   DeviceState,
   EcgGain,
   EcgLead,
   FaceplateLanguage,
+  InitialCprMode,
   IpLabel,
   MetronomeProfile,
   PatientState,
+  PulseCheckMode,
   SetupConfig,
   ThermalStrip,
   UiLanguage,
@@ -38,6 +41,7 @@ import {
   getChargeDurationSec,
   getDisplayedHr,
   getPacingStatus,
+  hasAedElectrodeContact,
   hasTherapyContact,
   isEcgSignalValid,
   saveSetup,
@@ -336,6 +340,11 @@ export const App: React.FC = () => {
         mode: 'manual',
         aedPhase: 'idle',
         aedTimerSec: 0,
+        aedPreShockRemainingSec: 0,
+        aedCpssAlert: false,
+        cpssConfirmSec: 0,
+        aedDisarmReasonEn: '',
+        aedDisarmReasonZh: '',
         defibState: 'idle',
         chargeProgress: 0,
         chargedRemainingSec: 0,
@@ -350,17 +359,220 @@ export const App: React.FC = () => {
     [clearAedTimers, clearChargeTimer]
   );
 
+  // Forward ref so AED sub-helpers can cleanly invoke analysis without circular deps
+  const startAedAnalysisCycleRef = useRef<(reason: 'manual_press' | 'auto_analyze' | 'motion_resume') => void>(() => {});
+
+  const beginAedCpr = useCallback(
+    (kind: 'initial' | 'cpr1' | 'cpr2', afterShock: boolean, doPulseCheck: boolean, fromNsa: boolean) => {
+      clearAedTimers();
+      clearChargeTimer();
+      audioEngine.stopChargingTone();
+      audioEngine.stopReadyTone();
+      const d = deviceRef.current;
+      const durSec =
+        kind === 'initial'
+          ? d.setup.cprMaxInitialCprSec
+          : kind === 'cpr1'
+          ? d.setup.cprIntervalSec
+          : d.setup.cprInterval2Sec;
+
+      setDevice((prev) => ({
+        ...prev,
+        mode: 'aed',
+        defibState: 'idle',
+        chargeProgress: 0,
+        chargedRemainingSec: 0,
+        aedPhase: fromNsa ? 'no_shock_advised' : kind === 'initial' ? 'initial_cpr' : 'cpr',
+        aedCprKind: kind,
+        aedCprRemainingSec: durSec,
+        aedPreShockRemainingSec: 0,
+        aedCpssAlert: false,
+        cpssConfirmSec: 0,
+        aedPromptRepeatSec: 0,
+        metronomeActive: true,
+        statusMessageEn:
+          kind === 'initial'
+            ? `INITIAL CPR — ${durSec}s`
+            : fromNsa
+            ? 'NO SHOCK ADVISED — START CPR'
+            : 'SHOCK DELIVERED — START CPR',
+        statusMessageZh:
+          kind === 'initial'
+            ? `初始 CPR 倒计时 — ${durSec} 秒`
+            : fromNsa
+            ? '不建议电击 — 请开始心肺复苏'
+            : '电击已完成 — 请立即开始心肺复苏',
+      }));
+
+      let metroDelayMs = 1700;
+      if (afterShock) {
+        scheduleAed(() => {
+          if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+            audioEngine.playAedPrompt('shock_delivered');
+          }
+        }, 380);
+        if (doPulseCheck) {
+          scheduleAed(() => {
+            if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+              audioEngine.playAedPrompt('check_for_pulse');
+            }
+          }, 1650);
+          scheduleAed(() => {
+            if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+              audioEngine.playAedPrompt('no_pulse_start_cpr');
+            }
+          }, 3150);
+          metroDelayMs = 4650;
+        } else {
+          scheduleAed(() => {
+            if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+              audioEngine.playAedPrompt('no_pulse_start_cpr');
+            }
+          }, 1650);
+          metroDelayMs = 3250;
+        }
+      } else if (fromNsa) {
+        audioEngine.playAedPrompt('no_shock_advised');
+        scheduleAed(() => {
+          setDevice((cur) =>
+            cur.powered && cur.mode === 'aed' && cur.aedPhase === 'no_shock_advised'
+              ? { ...cur, aedPhase: 'cpr' }
+              : cur
+          );
+        }, 1650);
+        if (doPulseCheck) {
+          scheduleAed(() => {
+            if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+              audioEngine.playAedPrompt('check_for_pulse');
+            }
+          }, 1800);
+          scheduleAed(() => {
+            if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+              audioEngine.playAedPrompt('no_pulse_start_cpr');
+            }
+          }, 3350);
+          metroDelayMs = 4850;
+        } else {
+          scheduleAed(() => {
+            if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+              audioEngine.playAedPrompt('no_pulse_start_cpr');
+            }
+          }, 1800);
+          metroDelayMs = 3400;
+        }
+      } else {
+        // Initial CPR First
+        audioEngine.playAedPrompt('no_pulse_start_cpr');
+        metroDelayMs = 1800;
+      }
+
+      scheduleAed(() => {
+        const cur = deviceRef.current;
+        if (
+          cur.powered &&
+          cur.mode === 'aed' &&
+          (cur.aedPhase === 'cpr' || cur.aedPhase === 'initial_cpr') &&
+          cur.metronomeActive
+        ) {
+          audioEngine.startMetronome(cur.metronomeProfile, cur.setup.metronomeBpm);
+        }
+      }, metroDelayMs);
+    },
+    [clearAedTimers, clearChargeTimer, scheduleAed]
+  );
+
+  const beginAedDisarm = useCallback(
+    (
+      reasonEn: string,
+      reasonZh: string,
+      nextAction: 'push_analyze' | 'nsa_cpr' | 'connect_electrodes'
+    ) => {
+      clearChargeTimer();
+      clearAedTimers();
+      audioEngine.stopVoicePrompt();
+      audioEngine.stopMetronome();
+      audioEngine.playDisarmDump();
+      appendLog('aed', `AED DISARM: ${reasonEn}`, `AED 自动/手动泄放：${reasonZh}`);
+
+      if (nextAction === 'connect_electrodes') {
+        audioEngine.playAedPrompt('connect_electrodes');
+        setDevice((prev) => ({
+          ...prev,
+          defibState: 'idle',
+          chargeProgress: 0,
+          chargedRemainingSec: 0,
+          syncHoldActive: false,
+          metronomeActive: false,
+          aedPhase: 'connect_electrodes',
+          aedPreShockRemainingSec: 0,
+          aedPromptRepeatSec: 0,
+          aedDisarmReasonEn: reasonEn,
+          aedDisarmReasonZh: reasonZh,
+          statusMessageEn: reasonEn,
+          statusMessageZh: reasonZh,
+        }));
+        return;
+      }
+
+      setDevice((prev) => ({
+        ...prev,
+        defibState: 'idle',
+        chargeProgress: 0,
+        chargedRemainingSec: 0,
+        syncHoldActive: false,
+        metronomeActive: false,
+        aedPhase: 'disarming',
+        aedPreShockRemainingSec: 0,
+        aedDisarmReasonEn: reasonEn,
+        aedDisarmReasonZh: reasonZh,
+        statusMessageEn: reasonEn,
+        statusMessageZh: reasonZh,
+      }));
+
+      scheduleAed(() => {
+        if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+          audioEngine.playAedPrompt('no_shock_delivered');
+        }
+      }, 280);
+
+      scheduleAed(() => {
+        const cur = deviceRef.current;
+        if (!cur.powered || cur.mode !== 'aed' || cur.aedPhase !== 'disarming') return;
+        if (nextAction === 'nsa_cpr') {
+          const nextNsa = cur.aedConsecutiveNsa + 1;
+          const doPulse =
+            cur.setup.cprMaxPulseCheck === 'always' ||
+            cur.setup.cprMaxPulseCheck === 'after_every_nsa' ||
+            (cur.setup.cprMaxPulseCheck === 'after_second_nsa' && nextNsa >= 2);
+          setDevice((st) => ({ ...st, aedConsecutiveNsa: nextNsa, aedStackCount: 0 }));
+          beginAedCpr('cpr2', false, doPulse, true);
+        } else {
+          setDevice((st) => ({
+            ...st,
+            aedPhase: 'push_analyze',
+            aedPromptRepeatSec: 0,
+            statusMessageEn: 'PUSH ANALYZE',
+            statusMessageZh: '请按 ANALYZE 键重新分析',
+          }));
+          audioEngine.playAedPrompt('push_analyze');
+        }
+      }, 2200);
+    },
+    [appendLog, beginAedCpr, clearAedTimers, clearChargeTimer, scheduleAed]
+  );
+
   const beginCharge = useCallback(
-    (targetJoules?: number, isAed = false) => {
+    (targetJoules?: number, isAed = false, preShockCprSec: 0 | 15 | 30 = 0) => {
       const d = deviceRef.current;
       const p = patientRef.current;
       if (!d.powered || d.booting) return;
 
-      const contact = hasTherapyContact(p);
+      const contact = isAed ? hasAedElectrodeContact(p) : hasTherapyContact(p);
       if (!contact.ok) {
         audioEngine.playAedPrompt('connect_electrodes');
         setDevice((prev) => ({
           ...prev,
+          aedPhase: isAed ? 'connect_electrodes' : prev.aedPhase,
           statusMessageEn: contact.reasonEn,
           statusMessageZh: contact.reasonZh,
         }));
@@ -373,6 +585,11 @@ export const App: React.FC = () => {
       setMenuEditing(false);
       void audioEngine.startChargingTone(durationSec);
 
+      const usePreShock = isAed && preShockCprSec > 0;
+      if (usePreShock) {
+        audioEngine.startMetronome(d.metronomeProfile, d.setup.metronomeBpm);
+      }
+
       setDevice((prev) => ({
         ...prev,
         energyJoules: joules,
@@ -380,8 +597,15 @@ export const App: React.FC = () => {
         chargeProgress: 0,
         chargedRemainingSec: 60,
         overlay: 'none',
-        statusMessageEn: `CHARGING TO ${joules} J${prev.syncEnabled ? ' · SYNC' : ''}`,
-        statusMessageZh: `正在充电至 ${joules} J${prev.syncEnabled ? ' · 同步模式' : ''}`,
+        aedPhase: isAed ? (usePreShock ? 'pre_shock_cpr' : 'shock_advised_charging') : prev.aedPhase,
+        aedPreShockRemainingSec: usePreShock ? preShockCprSec : 0,
+        metronomeActive: usePreShock ? true : prev.metronomeActive,
+        statusMessageEn: usePreShock
+          ? `PRE-SHOCK CPR (${preShockCprSec}s) · CHARGING ${joules} J`
+          : `CHARGING TO ${joules} J${prev.syncEnabled ? ' · SYNC' : ''}`,
+        statusMessageZh: usePreShock
+          ? `电击前按压 (${preShockCprSec}秒) · 同步充电至 ${joules} J`
+          : `正在充电至 ${joules} J${prev.syncEnabled ? ' · 同步模式' : ''}`,
       }));
 
       const started = performance.now();
@@ -390,6 +614,20 @@ export const App: React.FC = () => {
         if (pct >= 100) {
           clearChargeTimer();
           audioEngine.stopChargingTone();
+
+          const cur = deviceRef.current;
+          // If Pre-Shock CPR countdown is still running, hold energy silently until CPR finishes!
+          if (isAed && cur.aedPhase === 'pre_shock_cpr' && cur.aedPreShockRemainingSec > 0) {
+            setDevice((prev) => ({
+              ...prev,
+              defibState: 'charged',
+              chargeProgress: 100,
+              chargedRemainingSec: 60,
+            }));
+            return;
+          }
+
+          audioEngine.stopMetronome();
           void audioEngine.startReadyTone();
           if (isAed) {
             scheduleAed(() => {
@@ -403,6 +641,7 @@ export const App: React.FC = () => {
             defibState: 'charged',
             chargeProgress: 100,
             chargedRemainingSec: 60,
+            metronomeActive: isAed ? false : prev.metronomeActive,
             aedPhase: isAed ? 'push_to_shock' : prev.aedPhase,
             statusMessageEn: `${joules} J AVAILABLE — STAND CLEAR, PUSH SHOCK`,
             statusMessageZh: `${joules} J 充电完毕 — 全体离床，按下电击键`,
@@ -419,8 +658,10 @@ export const App: React.FC = () => {
     const d = deviceRef.current;
     const p = patientRef.current;
     if (!d.powered || d.defibState !== 'charged') return;
+    // Block accidental shock while Pre-Shock CPR hands are still on chest!
+    if (d.mode === 'aed' && d.aedPhase === 'pre_shock_cpr') return;
 
-    const contact = hasTherapyContact(p);
+    const contact = d.mode === 'aed' ? hasAedElectrodeContact(p) : hasTherapyContact(p);
     if (!contact.ok) {
       audioEngine.playAedPrompt('connect_electrodes');
       setDevice((prev) => ({ ...prev, statusMessageEn: contact.reasonEn, statusMessageZh: contact.reasonZh }));
@@ -433,18 +674,6 @@ export const App: React.FC = () => {
 
     const isAed = d.mode === 'aed';
     clearAedTimers();
-    if (isAed) {
-      scheduleAed(() => {
-        if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
-          audioEngine.playAedPrompt('shock_delivered');
-        }
-      }, 420);
-      scheduleAed(() => {
-        if (deviceRef.current.powered && deviceRef.current.mode === 'aed' && deviceRef.current.aedPhase === 'cpr') {
-          audioEngine.playAedPrompt('no_pulse_start_cpr');
-        }
-      }, 1900);
-    }
 
     setScenarioFlags((f) => ({
       ...f,
@@ -472,6 +701,8 @@ export const App: React.FC = () => {
 
     const nextSync = d.setup.syncAfterShock === 'sync' ? d.syncEnabled : false;
     const nextAedIdx = Math.min(2, d.aedShockIndex + 1);
+    const nextStackCount = isAed ? d.aedStackCount + 1 : 0;
+    const continueStack = isAed && d.setup.cprMaxStackedShocks && nextStackCount < 3;
 
     setDevice((prev) => ({
       ...prev,
@@ -482,31 +713,60 @@ export const App: React.FC = () => {
       syncEnabled: nextSync,
       shockCount: prev.shockCount + 1,
       shockFlashTick: prev.shockFlashTick + 1,
+      aedHasShocked: isAed ? true : prev.aedHasShocked,
       aedShockIndex: isAed ? nextAedIdx : prev.aedShockIndex,
-      aedPhase: isAed ? 'cpr' : prev.aedPhase,
-      aedCprRemainingSec: isAed ? prev.setup.cprIntervalSec : prev.aedCprRemainingSec,
-      metronomeActive: isAed ? true : prev.metronomeActive,
+      aedStackCount: continueStack ? nextStackCount : 0,
+      aedConsecutiveNsa: 0,
+      aedInitialCprDone: isAed ? true : prev.aedInitialCprDone,
+      aedPhase: isAed ? (continueStack ? 'shock_delivered' : 'cpr') : prev.aedPhase,
+      aedCprKind: 'cpr1',
+      aedCprRemainingSec: isAed && !continueStack ? prev.setup.cprIntervalSec : prev.aedCprRemainingSec,
       statusMessageEn: outcome.summaryEn,
       statusMessageZh: outcome.summaryZh,
     }));
     flashEventToast(uiLang === 'zh' ? outcome.summaryZh : outcome.summaryEn);
 
     if (isAed) {
-      scheduleAed(() => {
-        const cur = deviceRef.current;
-        if (cur.powered && cur.mode === 'aed' && cur.aedPhase === 'cpr' && cur.metronomeActive) {
-          audioEngine.startMetronome(cur.metronomeProfile, cur.setup.metronomeBpm);
-        }
-      }, 2600);
+      if (continueStack) {
+        // Official LIFEPAK 15 Stacked Shocks (up to 3 consecutive shocks without intervening CPR!)
+        scheduleAed(() => {
+          if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+            audioEngine.playAedPrompt('shock_delivered');
+          }
+        }, 380);
+        scheduleAed(() => {
+          const cur = deviceRef.current;
+          if (!cur.powered || cur.mode !== 'aed') return;
+          if (cur.setup.cprMaxAutoAnalyzeMode === 'after_1st_shock') {
+            startAedAnalysisCycleRef.current('auto_analyze');
+          } else {
+            setDevice((st) => ({
+              ...st,
+              aedPhase: 'push_analyze',
+              aedPromptRepeatSec: 0,
+              statusMessageEn: `STACKED SHOCK ${nextStackCount}/3 — PUSH ANALYZE`,
+              statusMessageZh: `连续电击第 ${nextStackCount}/3 次 — 请按 ANALYZE`,
+            }));
+            audioEngine.playAedPrompt('push_analyze');
+          }
+        }, 1850);
+      } else {
+        // AHA Single-Shock -> Immediate CPR Time 1 (with optional Pulse Check if set to ALWAYS)
+        const doPulse = d.setup.cprMaxPulseCheck === 'always';
+        beginAedCpr('cpr1', true, doPulse, false);
+      }
     }
-  }, [appendLog, clearAedTimers, flashEventToast, scheduleAed, uiLang]);
+  }, [appendLog, beginAedCpr, clearAedTimers, flashEventToast, scheduleAed, uiLang]);
 
-  const stopNibp = useCallback(() => {
+  const stopNibp = useCallback((playExhaust = false) => {
     if (nibpTimerRef.current !== null) {
-      clearInterval(nibpTimerRef.current);
+      clearTimeout(nibpTimerRef.current);
       nibpTimerRef.current = null;
     }
     audioEngine.stopNibpPump();
+    if (playExhaust) {
+      audioEngine.playNibpFinalDeflate();
+    }
     setDevice((d) => ({ ...d, nibpMeasuring: false, nibpCuffPressure: 0 }));
   }, []);
 
@@ -515,7 +775,7 @@ export const App: React.FC = () => {
     const p = patientRef.current;
     if (!d.powered || d.booting) return;
     if (d.nibpMeasuring) {
-      stopNibp();
+      stopNibp(true);
       setDevice((prev) => ({ ...prev, statusMessageEn: 'NIBP CANCELLED', statusMessageZh: '已取消血压测量' }));
       return;
     }
@@ -538,20 +798,28 @@ export const App: React.FC = () => {
       statusMessageZh: '无创血压袖带充气测量中...',
     }));
 
-    nibpTimerRef.current = window.setInterval(() => {
+    // Realistic 2-stage NIBP cycle:
+    //  1. Continuous pneumatic pump inflation (~200ms ticks, ~3s total) with rising back-pressure tone
+    //  2. Stepwise oscillometric deflation (~560ms per step) with subtle solenoid bleed + pulse detection
+    //  3. Rapid final exhaust hiss + completion beep
+    const runNibpStep = () => {
       if (phase === 'inflate') {
-        cuff += 16;
+        cuff += 11;
         if (cuff >= targetInflate) {
           cuff = targetInflate;
           phase = 'deflate';
           audioEngine.stopNibpPump();
+          setDevice((prev) => ({ ...prev, nibpCuffPressure: Math.round(cuff) }));
+          nibpTimerRef.current = window.setTimeout(runNibpStep, 580);
+          return;
         }
+        audioEngine.updateNibpPumpPressure(cuff);
         setDevice((prev) => ({ ...prev, nibpCuffPressure: Math.round(cuff) }));
+        nibpTimerRef.current = window.setTimeout(runNibpStep, 200);
       } else {
         cuff -= 14;
-        audioEngine.playNibpValveStep();
         if (cuff <= Math.max(35, p.diastolic - 10)) {
-          stopNibp();
+          stopNibp(true);
           const curP = patientRef.current;
           const pace = getPacingStatus(deviceRef.current, curP);
           const perfusing = RHYTHM_CATALOG[curP.rhythm].perfusing || pace.captured;
@@ -568,7 +836,7 @@ export const App: React.FC = () => {
           const dia = Math.round(pace.captured ? Math.max(62, curP.diastolic + 16) : curP.diastolic);
           const map = Math.round((sys + 2 * dia) / 3);
           const time = formatClock().slice(0, 5);
-          audioEngine.playSingleBeep();
+          window.setTimeout(() => audioEngine.playSingleBeep(), 260);
           appendLog('nibp', `NIBP ${sys}/${dia} (${map}) mmHg`, `无创血压 ${sys}/${dia} (${map}) mmHg`);
           setDevice((prev) => ({
             ...prev,
@@ -578,10 +846,14 @@ export const App: React.FC = () => {
             statusMessageZh: `无创血压：${sys}/${dia} (平均压 ${map}) mmHg`,
           }));
         } else {
+          audioEngine.playNibpValveStep();
           setDevice((prev) => ({ ...prev, nibpCuffPressure: Math.round(cuff) }));
+          nibpTimerRef.current = window.setTimeout(runNibpStep, 560);
         }
       }
-    }, 240);
+    };
+
+    nibpTimerRef.current = window.setTimeout(runNibpStep, 200);
   }, [appendLog, stopNibp]);
 
   // --- MASTER 1-SECOND SYSTEM TICK ---
@@ -615,15 +887,21 @@ export const App: React.FC = () => {
         const nextApnea = noBreath ? Math.min(99, prev.apneaSeconds + 1) : 0;
 
         let nextChargedRem = prev.chargedRemainingSec;
-        if (prev.defibState === 'charged') {
+        // 60-second safety auto-disarm (in AED pre_shock_cpr, countdown doesn't start until push_to_shock!)
+        if (prev.defibState === 'charged' && !(prev.mode === 'aed' && prev.aedPhase === 'pre_shock_cpr')) {
           nextChargedRem = Math.max(0, prev.chargedRemainingSec - 1);
           if (nextChargedRem === 0) {
-            setTimeout(() => {
-              disarmDefib(false);
-              if (deviceRef.current.mode === 'aed') {
-                audioEngine.playAedPrompt('no_shock_delivered');
-              }
-            }, 0);
+            if (prev.mode === 'aed') {
+              setTimeout(() => {
+                beginAedDisarm(
+                  '60s TIMEOUT — AUTO DISARMING',
+                  '60 秒未按下电击键 — 自动内部泄放',
+                  'push_analyze'
+                );
+              }, 0);
+            } else {
+              setTimeout(() => disarmDefib(false), 0);
+            }
           }
         }
 
@@ -745,97 +1023,340 @@ export const App: React.FC = () => {
         let nextAedPhase = prev.aedPhase;
         let nextAedTimer = prev.aedTimerSec;
         let nextAedCpr = prev.aedCprRemainingSec;
+        let nextMotionElapsed = prev.aedMotionElapsedSec;
+        let nextMotionBypassed = prev.aedMotionBypassed;
+        let nextPromptRepeat = prev.aedPromptRepeatSec;
+        let nextPreShockRem = prev.aedPreShockRemainingSec;
+        let nextInitialCprDone = prev.aedInitialCprDone;
+        let nextAedCpssAlert = prev.aedCpssAlert;
+        let nextCpssConfirm = prev.cpssConfirmSec;
+        let nextCpssManualAnn = prev.cpssManualAnnounced;
 
+        // === OFFICIAL LIFEPAK 15 AED / SAS / cprMAX™ / CPSS STATE MACHINE ===
         if (prev.mode === 'aed') {
-          if (prev.aedPhase === 'connect_electrodes') {
-            if (hasTherapyContact(p).ok) {
-              nextAedPhase = 'push_analyze';
-              scheduleAed(() => {
-                if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
-                  audioEngine.playAedPrompt('push_analyze');
-                }
+          const aedContact = hasAedElectrodeContact(p);
+          const isShockableNow = RHYTHM_CATALOG[p.rhythm].shockable;
+
+          // 1. Mid-flight Electrode Disconnect Surveillance (active in EVERY AED phase!)
+          if (
+            prev.aedPhase !== 'idle' &&
+            prev.aedPhase !== 'connect_electrodes' &&
+            prev.aedPhase !== 'disarming' &&
+            !aedContact.ok
+          ) {
+            const wasArmed =
+              prev.defibState === 'charging' ||
+              prev.defibState === 'charged' ||
+              prev.aedPhase === 'shock_advised_charging' ||
+              prev.aedPhase === 'pre_shock_cpr' ||
+              prev.aedPhase === 'push_to_shock';
+            if (wasArmed) {
+              setTimeout(() => {
+                beginAedDisarm(aedContact.reasonEn, aedContact.reasonZh, 'connect_electrodes');
+              }, 0);
+            } else {
+              nextAedPhase = 'connect_electrodes';
+              nextAedTimer = 0;
+              nextPromptRepeat = 0;
+              nextAedCpssAlert = false;
+              nextCpssConfirm = 0;
+              setTimeout(() => {
+                clearAedTimers();
+                audioEngine.stopMetronome();
+                audioEngine.playAedPrompt('connect_electrodes');
+                appendLog('aed', `AED INTERRUPTED: ${aedContact.reasonEn}`, `AED 中断：${aedContact.reasonZh}`);
+                setDevice((cur) => ({ ...cur, metronomeActive: false }));
               }, 0);
             }
-          } else if (prev.aedPhase === 'analyzing') {
-            if (p.artifacts.patientMotion && prev.setup.cprMaxMotionDetect) {
+          }
+          // 2. Mid-flight Spontaneous Rhythm Conversion while Charging / Pre-Shock CPR / Push-to-Shock!
+          else if (
+            (prev.aedPhase === 'shock_advised_charging' ||
+              prev.aedPhase === 'pre_shock_cpr' ||
+              prev.aedPhase === 'push_to_shock') &&
+            !isShockableNow
+          ) {
+            setTimeout(() => {
+              beginAedDisarm(
+                'RHYTHM CHANGED — AUTO DISARMING',
+                '患者心律已转变为不可电击心律 — 自动安全泄放',
+                'nsa_cpr'
+              );
+            }, 0);
+          }
+          // 3. Connect Electrodes -> auto-recover when QUIK-COMBO pads attach, or remind every 20s
+          else if (prev.aedPhase === 'connect_electrodes') {
+            if (aedContact.ok) {
+              nextPromptRepeat = 0;
+              if (prev.setup.cprMaxInitialCprMode === 'cpr_first' && !prev.aedInitialCprDone) {
+                setTimeout(() => beginAedCpr('initial', false, false, false), 0);
+              } else if (prev.setup.cprMaxAutoAnalyzeMode === 'after_1st_shock' && prev.aedHasShocked) {
+                setTimeout(() => startAedAnalysisCycleRef.current('auto_analyze'), 0);
+              } else {
+                nextAedPhase = 'push_analyze';
+                scheduleAed(() => {
+                  if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+                    audioEngine.playAedPrompt('push_analyze');
+                  }
+                }, 0);
+              }
+            } else {
+              nextPromptRepeat = prev.aedPromptRepeatSec + 1;
+              if (nextPromptRepeat >= 20) {
+                nextPromptRepeat = 0;
+                scheduleAed(() => {
+                  if (
+                    deviceRef.current.powered &&
+                    deviceRef.current.mode === 'aed' &&
+                    deviceRef.current.aedPhase === 'connect_electrodes'
+                  ) {
+                    audioEngine.playAedPrompt('connect_electrodes');
+                  }
+                }, 0);
+              }
+            }
+          }
+          // 4. Active SAS ECG Analysis (~6s; CPSS suspended; Motion detection <=10s max rule)
+          else if (prev.aedPhase === 'analyzing') {
+            if (p.artifacts.patientMotion && prev.setup.cprMaxMotionDetect && !prev.aedMotionBypassed) {
               nextAedPhase = 'motion_detected';
               nextAedTimer = 0;
+              nextMotionElapsed = prev.aedMotionElapsedSec + 1;
               scheduleAed(() => {
                 if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+                  audioEngine.playPriority3Burst(deviceRef.current.alarmVolume);
                   audioEngine.playAedPrompt('motion_detected');
+                  appendLog('aed', 'AED: MOTION DETECTED — ANALYSIS PAUSED', 'AED：检测到移动 — 暂停分析（最多 10 秒）');
                 }
               }, 0);
             } else {
               nextAedTimer = Math.max(0, prev.aedTimerSec - 1);
               if (nextAedTimer === 0) {
-                const shockable = RHYTHM_CATALOG[p.rhythm].shockable;
                 setScenarioFlags((f) => ({ ...f, aedAnalyzeCompleted: true }));
-                if (shockable) {
+                nextInitialCprDone = true;
+                if (isShockableNow) {
                   nextAedPhase = 'shock_advised_charging';
                   const j = prev.setup.aedEnergyProtocol[Math.min(2, prev.aedShockIndex)];
+                  const preSec = prev.setup.cprMaxPreShockCprSec;
                   scheduleAed(() => {
                     if (!deviceRef.current.powered || deviceRef.current.mode !== 'aed') return;
                     audioEngine.playAedPrompt('shock_advised');
-                    appendLog('aed', `AED: SHOCK ADVISED (${j} J)`, `AED 判定：建议电击 (${j} J)`);
+                    appendLog(
+                      'aed',
+                      `AED: SHOCK ADVISED (${j} J${preSec > 0 ? ` · Pre-Shock CPR ${preSec}s` : ''})`,
+                      `AED 判定：建议电击 (${j} J${preSec > 0 ? ` · 边充电边按压 ${preSec}s` : ''})`
+                    );
                     scheduleAed(() => {
                       if (
                         deviceRef.current.powered &&
                         deviceRef.current.mode === 'aed' &&
                         deviceRef.current.aedPhase === 'shock_advised_charging'
                       ) {
-                        beginCharge(j, true);
+                        beginCharge(j, true, preSec);
                       }
-                    }, 1200);
+                    }, 1250);
                   }, 0);
                 } else {
-                  nextAedPhase = 'cpr';
-                  nextAedCpr = prev.setup.cprIntervalSec;
-                  scheduleAed(() => {
+                  const nextNsa = prev.aedConsecutiveNsa + 1;
+                  const doPulse =
+                    prev.setup.cprMaxPulseCheck === 'always' ||
+                    prev.setup.cprMaxPulseCheck === 'after_every_nsa' ||
+                    (prev.setup.cprMaxPulseCheck === 'after_second_nsa' && nextNsa >= 2);
+                  nextAedPhase = 'no_shock_advised';
+                  nextAedCpr = prev.setup.cprInterval2Sec;
+                  setTimeout(() => {
                     if (!deviceRef.current.powered || deviceRef.current.mode !== 'aed') return;
-                    audioEngine.playAedPrompt('no_shock_advised');
                     appendLog('aed', 'AED: NO SHOCK ADVISED', 'AED 判定：不建议电击');
-                    scheduleAed(() => {
-                      if (deviceRef.current.powered && deviceRef.current.mode === 'aed' && deviceRef.current.aedPhase === 'cpr') {
-                        audioEngine.playAedPrompt('check_for_pulse');
-                      }
-                    }, 1800);
-                    scheduleAed(() => {
-                      if (deviceRef.current.powered && deviceRef.current.mode === 'aed' && deviceRef.current.aedPhase === 'cpr') {
-                        audioEngine.playAedPrompt('no_pulse_start_cpr');
-                      }
-                    }, 3400);
-                    scheduleAed(() => {
-                      const cur = deviceRef.current;
-                      if (cur.powered && cur.mode === 'aed' && cur.aedPhase === 'cpr') {
-                        setDevice((st) => (st.mode === 'aed' && st.aedPhase === 'cpr' ? { ...st, metronomeActive: true } : st));
-                        audioEngine.startMetronome(cur.metronomeProfile, cur.setup.metronomeBpm);
-                      }
-                    }, 4600);
+                    setDevice((st) => ({ ...st, aedConsecutiveNsa: nextNsa, aedStackCount: 0 }));
+                    beginAedCpr('cpr2', false, doPulse, true);
                   }, 0);
                 }
               }
             }
-          } else if (prev.aedPhase === 'motion_detected') {
+          }
+          // 5. Official LIFEPAK 15 Motion Detection (max 10s delay, then completes analysis!)
+          else if (prev.aedPhase === 'motion_detected') {
+            nextMotionElapsed = prev.aedMotionElapsedSec + 1;
             if (!p.artifacts.patientMotion) {
               nextAedPhase = 'analyzing';
               nextAedTimer = 5;
+              setScenarioFlags((f) => ({ ...f, motionClearedAfterAlert: true }));
               scheduleAed(() => {
                 if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
                   audioEngine.playAedPrompt('analyzing_now');
                 }
               }, 0);
-            }
-          } else if (prev.aedPhase === 'cpr') {
-            nextAedCpr = Math.max(0, prev.aedCprRemainingSec - 1);
-            if (nextAedCpr === 0) {
-              nextAedPhase = 'push_analyze';
+            } else if (nextMotionElapsed >= 10) {
+              // Official manual: "Analysis is delayed by no more than 10 seconds"
+              nextMotionBypassed = true;
+              nextAedPhase = 'analyzing';
+              nextAedTimer = 3;
               scheduleAed(() => {
-                if (!deviceRef.current.powered || deviceRef.current.mode !== 'aed') return;
-                audioEngine.stopMetronome();
-                audioEngine.playAedPrompt('push_analyze');
-                setDevice((cur) => ({ ...cur, metronomeActive: false }));
+                if (deviceRef.current.powered && deviceRef.current.mode === 'aed') {
+                  appendLog(
+                    'aed',
+                    'AED: 10s MOTION LIMIT — COMPLETING ANALYSIS',
+                    'AED：移动暂停已达 10 秒上限 — 继续完成心律分析'
+                  );
+                  audioEngine.playAedPrompt('analyzing_now');
+                }
               }, 0);
             }
+          }
+          // 6. cprMAX™ Pre-Shock CPR Countdown (charging capacitor while performing compressions!)
+          else if (prev.aedPhase === 'pre_shock_cpr') {
+            nextPreShockRem = Math.max(0, prev.aedPreShockRemainingSec - 1);
+            if (nextPreShockRem === 0 && prev.defibState === 'charged') {
+              nextAedPhase = 'push_to_shock';
+              nextChargedRem = 60;
+              setTimeout(() => {
+                if (!deviceRef.current.powered || deviceRef.current.mode !== 'aed') return;
+                audioEngine.stopMetronome();
+                void audioEngine.startReadyTone();
+                audioEngine.playAedPrompt('push_to_shock');
+                setDevice((cur) => ({
+                  ...cur,
+                  metronomeActive: false,
+                  statusMessageEn: `${cur.energyJoules} J AVAILABLE — STAND CLEAR, PUSH SHOCK`,
+                  statusMessageZh: `${cur.energyJoules} J 充电完毕 — 停止按压清场，按下电击键`,
+                }));
+              }, 0);
+            }
+          }
+          // 7. CPR Countdown (Initial CPR / CPR Time 1 / CPR Time 2; CPSS OFF during CPR!)
+          else if (prev.aedPhase === 'cpr' || prev.aedPhase === 'initial_cpr') {
+            nextAedCpr = Math.max(0, prev.aedCprRemainingSec - 1);
+            if (nextAedCpr === 0) {
+              const wasInitial = prev.aedPhase === 'initial_cpr';
+              if (wasInitial) nextInitialCprDone = true;
+              const shouldAutoAnalyze =
+                !wasInitial &&
+                prev.setup.cprMaxAutoAnalyzeMode === 'after_1st_shock' &&
+                prev.aedHasShocked;
+
+              if (shouldAutoAnalyze) {
+                nextAedPhase = 'analyzing';
+                setTimeout(() => {
+                  if (!deviceRef.current.powered || deviceRef.current.mode !== 'aed') return;
+                  audioEngine.stopMetronome();
+                  appendLog('aed', 'AED: CPR COMPLETE — AUTO ANALYZING', 'AED：CPR 倒计时结束 — 自动启动心律分析');
+                  startAedAnalysisCycleRef.current('auto_analyze');
+                }, 0);
+              } else {
+                nextAedPhase = 'push_analyze';
+                nextPromptRepeat = 0;
+                scheduleAed(() => {
+                  if (!deviceRef.current.powered || deviceRef.current.mode !== 'aed') return;
+                  audioEngine.stopMetronome();
+                  audioEngine.playAedPrompt('push_analyze');
+                  appendLog('aed', 'AED: CPR COMPLETE — PUSH ANALYZE', 'AED：CPR 倒计时结束 — 提示按 ANALYZE');
+                  setDevice((cur) => ({
+                    ...cur,
+                    metronomeActive: false,
+                    statusMessageEn: 'STOP CPR — PUSH ANALYZE',
+                    statusMessageZh: 'CPR 结束 — 停止按压，请按 ANALYZE',
+                  }));
+                }, 0);
+              }
+            }
+          }
+          // 8. Push Analyze Standby (CPSS Background Surveillance ACTIVE + 20s Prompt Repeat!)
+          else if (prev.aedPhase === 'push_analyze') {
+            nextPromptRepeat = prev.aedPromptRepeatSec + 1;
+            if (prev.setup.cpssEnabled && isShockableNow) {
+              if (!prev.aedCpssAlert) {
+                nextCpssConfirm = prev.cpssConfirmSec + 1;
+                if (nextCpssConfirm >= 3) {
+                  nextAedCpssAlert = true;
+                  nextPromptRepeat = 0;
+                  scheduleAed(() => {
+                    if (
+                      !deviceRef.current.powered ||
+                      deviceRef.current.mode !== 'aed' ||
+                      deviceRef.current.aedPhase !== 'push_analyze'
+                    ) {
+                      return;
+                    }
+                    appendLog(
+                      'aed',
+                      'CPSS: SHOCKABLE RHYTHM DETECTED — CHECK PATIENT',
+                      'CPSS 后台监测：侦测到可电击心律 — 请检查患者并按 ANALYZE'
+                    );
+                    audioEngine.playAedPrompt('check_patient');
+                    scheduleAed(() => {
+                      if (
+                        deviceRef.current.powered &&
+                        deviceRef.current.mode === 'aed' &&
+                        deviceRef.current.aedPhase === 'push_analyze'
+                      ) {
+                        audioEngine.playAedPrompt('push_analyze');
+                      }
+                    }, 1500);
+                  }, 0);
+                }
+              }
+            } else {
+              nextCpssConfirm = 0;
+              nextAedCpssAlert = false;
+            }
+
+            if (nextPromptRepeat >= 20) {
+              nextPromptRepeat = 0;
+              scheduleAed(() => {
+                if (
+                  !deviceRef.current.powered ||
+                  deviceRef.current.mode !== 'aed' ||
+                  deviceRef.current.aedPhase !== 'push_analyze'
+                ) {
+                  return;
+                }
+                if (deviceRef.current.aedCpssAlert) {
+                  audioEngine.playAedPrompt('check_patient');
+                  scheduleAed(() => {
+                    if (
+                      deviceRef.current.powered &&
+                      deviceRef.current.mode === 'aed' &&
+                      deviceRef.current.aedPhase === 'push_analyze'
+                    ) {
+                      audioEngine.playAedPrompt('push_analyze');
+                    }
+                  }, 1500);
+                } else {
+                  audioEngine.playAedPrompt('push_analyze');
+                }
+              }, 0);
+            }
+          }
+        } else {
+          // Manual / Pacer mode: CPSS background VF/VT surveillance (active when VF/VT alarm & CPSS ON!)
+          const ecgOk = isEcgSignalValid(prev, p);
+          const isShockableNow = RHYTHM_CATALOG[p.rhythm].shockable;
+          if (
+            prev.setup.cpssEnabled &&
+            prev.vfVtAlarmEnabled &&
+            prev.defibState === 'idle' &&
+            ecgOk &&
+            isShockableNow
+          ) {
+            if (!prev.cpssManualAnnounced) {
+              nextCpssConfirm = prev.cpssConfirmSec + 1;
+              if (nextCpssConfirm >= 3) {
+                nextCpssManualAnn = true;
+                setTimeout(() => {
+                  appendLog(
+                    'alarm',
+                    'CPSS: VF/VT DETECTED — CHECK PATIENT',
+                    'CPSS 后台监测：侦测到 VF/VT — 请检查患者'
+                  );
+                  if (hasAedElectrodeContact(patientRef.current).ok && deviceRef.current.mode === 'manual') {
+                    audioEngine.playAedPrompt('check_patient');
+                  }
+                }, 0);
+              }
+            }
+          } else {
+            nextCpssConfirm = 0;
+            nextCpssManualAnn = false;
           }
         }
 
@@ -872,6 +1393,14 @@ export const App: React.FC = () => {
           aedPhase: nextAedPhase,
           aedTimerSec: nextAedTimer,
           aedCprRemainingSec: nextAedCpr,
+          aedMotionElapsedSec: nextMotionElapsed,
+          aedMotionBypassed: nextMotionBypassed,
+          aedPromptRepeatSec: nextPromptRepeat,
+          aedPreShockRemainingSec: nextPreShockRem,
+          aedInitialCprDone: nextInitialCprDone,
+          aedCpssAlert: nextAedCpssAlert,
+          cpssConfirmSec: nextCpssConfirm,
+          cpssManualAnnounced: nextCpssManualAnn,
           trends: nextTrends,
         };
         draft.activeAlarms = evaluateAlarms(draft, p);
@@ -880,7 +1409,7 @@ export const App: React.FC = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [appendLog, beginCharge, disarmDefib, pushStrip, scheduleAed, triggerNibp]);
+  }, [appendLog, beginAedCpr, beginAedDisarm, beginCharge, clearAedTimers, disarmDefib, pushStrip, scheduleAed, triggerNibp]);
 
   // --- SYNC ALARM AUDIO ---
   useEffect(() => {
@@ -1010,19 +1539,49 @@ export const App: React.FC = () => {
 
     // Authentic ~2.2s Self Test splash (matching 开机界面.png!)
     setTimeout(() => {
+      const curD = deviceRef.current;
+      const curP = patientRef.current;
+      const isAedBoot = curD.setup.startupMode === 'aed';
+      const aedContact = hasAedElectrodeContact(curP);
+      const startInitialCpr = isAedBoot && aedContact.ok && curD.setup.cprMaxInitialCprMode === 'cpr_first';
       setDevice((prev) => ({
         ...prev,
         booting: false,
-        statusMessageEn: prev.setup.startupMode === 'aed' ? 'AED MODE — PUSH ANALYZE' : 'MANUAL MODE — READY',
-        statusMessageZh: prev.setup.startupMode === 'aed' ? 'AED 模式 — 请按 ANALYZE' : '手动模式 — 监护就绪',
+        aedPhase: isAedBoot ? (aedContact.ok ? (startInitialCpr ? 'initial_cpr' : 'push_analyze') : 'connect_electrodes') : 'idle',
+        aedHasShocked: false,
+        aedStackCount: 0,
+        aedConsecutiveNsa: 0,
+        aedInitialCprDone: false,
+        aedCpssAlert: false,
+        cpssConfirmSec: 0,
+        cpssManualAnnounced: false,
+        statusMessageEn: isAedBoot
+          ? aedContact.ok
+            ? startInitialCpr
+              ? 'AED MODE — INITIAL CPR'
+              : 'AED MODE — PUSH ANALYZE'
+            : aedContact.reasonEn
+          : 'MANUAL MODE — READY',
+        statusMessageZh: isAedBoot
+          ? aedContact.ok
+            ? startInitialCpr
+              ? 'AED 模式 — 初始 CPR'
+              : 'AED 模式 — 请按 ANALYZE'
+            : aedContact.reasonZh
+          : '手动模式 — 监护就绪',
       }));
       appendLog('power', 'POWER ON · POST PASS', '设备开机 · POST 自检通过');
-      if (deviceRef.current.setup.startupMode === 'aed') {
-        const c = hasTherapyContact(patientRef.current);
-        audioEngine.playAedPrompt(c.ok ? 'push_analyze' : 'connect_electrodes');
+      if (isAedBoot) {
+        if (!aedContact.ok) {
+          audioEngine.playAedPrompt('connect_electrodes');
+        } else if (startInitialCpr) {
+          beginAedCpr('initial', false, false, false);
+        } else {
+          audioEngine.playAedPrompt('push_analyze');
+        }
       }
     }, 2000);
-  }, [appendLog]);
+  }, [appendLog, beginAedCpr]);
 
   const handlePowerOff = useCallback(() => {
     keyClick();
@@ -1046,53 +1605,105 @@ export const App: React.FC = () => {
     }));
   }, [clearAedTimers, clearChargeTimer, stopNibp]);
 
-  const startAedAnalyze = useCallback(() => {
-    const d = deviceRef.current;
-    const p = patientRef.current;
-    if (!d.powered || d.booting) return;
-    // Prevent duplicate ANALYZE taps from restarting & overlapping voices while analysis is already running
-    if (d.mode === 'aed' && (d.aedPhase === 'analyzing' || d.aedPhase === 'shock_advised_charging')) {
-      keyClick();
-      return;
-    }
-    keyClick();
-    clearAedTimers();
-    disarmDefib(true);
-    audioEngine.stopVoicePrompt();
-    audioEngine.stopMetronome();
-    setMenuEditing(false);
+  const startAedAnalysisCycle = useCallback(
+    (reason: 'manual_press' | 'auto_analyze' | 'motion_resume') => {
+      const d = deviceRef.current;
+      const p = patientRef.current;
+      if (!d.powered || d.booting) return;
 
-    const contact = hasTherapyContact(p);
-    if (!contact.ok) {
-      audioEngine.playAedPrompt('connect_electrodes');
+      clearAedTimers();
+      disarmDefib(true);
+      audioEngine.stopVoicePrompt();
+      audioEngine.stopMetronome();
+      setMenuEditing(false);
+
+      const contact = hasAedElectrodeContact(p);
+      if (!contact.ok) {
+        audioEngine.playAedPrompt('connect_electrodes');
+        setDevice((prev) => ({
+          ...prev,
+          mode: 'aed',
+          pacerActive: false,
+          metronomeActive: false,
+          overlay: 'none',
+          aedPhase: 'connect_electrodes',
+          aedPromptRepeatSec: 0,
+          statusMessageEn: contact.reasonEn,
+          statusMessageZh: contact.reasonZh,
+        }));
+        return;
+      }
+
+      audioEngine.playAedPrompt('analyzing_now');
+      appendLog(
+        'aed',
+        reason === 'auto_analyze' ? 'AED AUTO-ANALYZE INITIATED' : 'AED ANALYZE INITIATED',
+        reason === 'auto_analyze' ? 'AED 自动启动心律分析' : '启动 AED 心律分析'
+      );
       setDevice((prev) => ({
         ...prev,
         mode: 'aed',
         pacerActive: false,
+        syncEnabled: false,
         metronomeActive: false,
         overlay: 'none',
-        aedPhase: 'connect_electrodes',
-        statusMessageEn: contact.reasonEn,
-        statusMessageZh: contact.reasonZh,
+        aedPhase: 'analyzing',
+        aedTimerSec: 6,
+        aedMotionElapsedSec: 0,
+        aedMotionBypassed: false,
+        aedCpssAlert: false,
+        cpssConfirmSec: 0,
+        aedPromptRepeatSec: 0,
+        statusMessageEn: 'ANALYZING NOW — STAND CLEAR',
+        statusMessageZh: '正在分析心律 — 请勿触碰患者',
       }));
+    },
+    [appendLog, clearAedTimers, disarmDefib]
+  );
+
+  startAedAnalysisCycleRef.current = startAedAnalysisCycle;
+
+  const startAedAnalyze = useCallback(() => {
+    const d = deviceRef.current;
+    const p = patientRef.current;
+    if (!d.powered || d.booting) return;
+    // Prevent duplicate ANALYZE taps from restarting & overlapping voices during active analysis/charge/shock-ready
+    if (
+      d.mode === 'aed' &&
+      (d.aedPhase === 'analyzing' ||
+        d.aedPhase === 'shock_advised_charging' ||
+        d.aedPhase === 'pre_shock_cpr' ||
+        d.aedPhase === 'push_to_shock' ||
+        d.aedPhase === 'disarming')
+    ) {
+      keyClick();
+      return;
+    }
+    keyClick();
+
+    // First entry from Manual/Pacer with cprMAX™ Initial CPR = CPR FIRST
+    if (d.mode !== 'aed' && d.setup.cprMaxInitialCprMode === 'cpr_first' && !d.aedInitialCprDone) {
+      const contact = hasAedElectrodeContact(p);
+      if (!contact.ok) {
+        audioEngine.playAedPrompt('connect_electrodes');
+        setDevice((prev) => ({
+          ...prev,
+          mode: 'aed',
+          pacerActive: false,
+          overlay: 'none',
+          aedPhase: 'connect_electrodes',
+          statusMessageEn: contact.reasonEn,
+          statusMessageZh: contact.reasonZh,
+        }));
+        return;
+      }
+      appendLog('aed', 'AED INITIAL CPR STARTED (CPR FIRST)', '进入 AED 初始 CPR（CPR First 协议）');
+      beginAedCpr('initial', false, false, false);
       return;
     }
 
-    audioEngine.playAedPrompt('analyzing_now');
-    appendLog('aed', 'AED ANALYZE INITIATED', '启动 AED 心律分析');
-    setDevice((prev) => ({
-      ...prev,
-      mode: 'aed',
-      pacerActive: false,
-      syncEnabled: false,
-      metronomeActive: false,
-      overlay: 'none',
-      aedPhase: 'analyzing',
-      aedTimerSec: 5,
-      statusMessageEn: 'ANALYZING NOW — STAND CLEAR',
-      statusMessageZh: '正在分析心律 — 请勿触碰患者',
-    }));
-  }, [appendLog, clearAedTimers, disarmDefib]);
+    startAedAnalysisCycle('manual_press');
+  }, [appendLog, beginAedCpr, startAedAnalysisCycle]);
 
   const start12LeadAcquire = useCallback(() => {
     const d = deviceRef.current;
@@ -1336,7 +1947,26 @@ export const App: React.FC = () => {
 
       if (overlay === 'setup') {
         if (rowId === 'startup') updateSetup({ startupMode: val === 'aed' ? 'aed' : 'manual' });
-        else if (rowId === 'lead_color') updateSetup({ leadColorStandard: val === 'iec' ? 'iec' : 'aha' });
+        else if (rowId === 'auto_analyze') {
+          const m = val as AutoAnalyzeMode;
+          updateSetup({ cprMaxAutoAnalyzeMode: m, cprMaxAutoAnalyze: m === 'after_1st_shock' });
+        } else if (rowId === 'initial_cpr') {
+          const m = val as InitialCprMode;
+          updateSetup({ cprMaxInitialCprMode: m, cprMaxInitialCpr: m === 'cpr_first' });
+        } else if (rowId === 'preshock_cpr') {
+          const sec = Number(val) as 0 | 15 | 30;
+          updateSetup({ cprMaxPreShockCprSec: sec, cprMaxPreShockCpr: sec > 0 });
+        } else if (rowId === 'stacked_shocks') {
+          updateSetup({ cprMaxStackedShocks: val === 'on' });
+        } else if (rowId === 'pulse_check') {
+          updateSetup({ cprMaxPulseCheck: val as PulseCheckMode });
+        } else if (rowId === 'cpr_time1') {
+          updateSetup({ cprIntervalSec: Number(val) });
+        } else if (rowId === 'cpr_time2') {
+          updateSetup({ cprInterval2Sec: Number(val) });
+        } else if (rowId === 'cpss_toggle') {
+          updateSetup({ cpssEnabled: val === 'on' });
+        } else if (rowId === 'lead_color') updateSetup({ leadColorStandard: val === 'iec' ? 'iec' : 'aha' });
         else if (rowId === 'ac_hz') updateSetup({ acFilterHz: val === '50' ? 50 : 60 });
         else if (rowId === 'post_sync') updateSetup({ syncAfterShock: val === 'sync' ? 'sync' : 'async' });
         else if (rowId === 'co2_unit') updateSetup({ co2Unit: val as 'mmHg' | 'kPa' | 'Vol%' });
@@ -1403,12 +2033,19 @@ export const App: React.FC = () => {
 
     // Priority 1: Charging / Charged -> Press speed dial to cancel / disarm!
     if (d.defibState === 'charging' || d.defibState === 'charged') {
-      disarmDefib(false);
+      if (d.mode === 'aed') {
+        beginAedDisarm('DISARMED — CANCELLED BY USER', '已通过滚轮手动泄放取消', 'push_analyze');
+      } else {
+        disarmDefib(false);
+      }
       return;
     }
 
-    // Priority 1b: Pressing speed dial during AED analysis/countdown cancels AED cleanly!
-    if (d.mode === 'aed' && (d.aedPhase === 'analyzing' || d.aedPhase === 'shock_advised_charging')) {
+    // Priority 1b: Pressing speed dial during AED analysis/charging cancels AED cleanly!
+    if (
+      d.mode === 'aed' &&
+      (d.aedPhase === 'analyzing' || d.aedPhase === 'shock_advised_charging' || d.aedPhase === 'pre_shock_cpr')
+    ) {
       exitAedToManual('ANALYSIS CANCELLED — MANUAL MODE', '已取消 AED 分析，返回手动模式');
       return;
     }
@@ -1628,6 +2265,7 @@ export const App: React.FC = () => {
   }, [
     appendLog,
     applyMenuOptionValue,
+    beginAedDisarm,
     closeMenus,
     disarmDefib,
     exitAedToManual,
@@ -2144,6 +2782,7 @@ export const App: React.FC = () => {
                 onUpdatePatient={(patch) => setPatient((p) => ({ ...p, ...patch }))}
                 onUpdateArtifacts={(patch) => setPatient((p) => ({ ...p, artifacts: { ...p.artifacts, ...patch } }))}
                 onUpdateConnections={handleUpdateConnections}
+                onUpdateSetup={updateSetup}
                 onInjectDeviceFault={(patch) => setDevice((d) => ({ ...d, ...patch }))}
                 onApplyPreset={applyPreset}
               />
